@@ -1,0 +1,10 @@
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@android:color/black" />
+    <foreground>
+        <!-- Fit the artwork to the central 72 dp of Android's 108 dp layer. -->
+        <inset android:drawable="@drawable/ic_shellcase" android:inset="16.6667%" />
+    </foreground>
+    <monochrome>
+        <inset android:drawable="@drawable/ic_shellcase_mono" android:inset="16.6667%" />
+    </monochrome>
+</adaptive-icon>
