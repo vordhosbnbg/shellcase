@@ -1,0 +1,159 @@
+package com.vordhosbn.shellcase.ui
+
+import android.app.Activity
+import android.app.Dialog
+import android.graphics.Color
+import android.graphics.Typeface
+import android.text.InputType
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.view.Window
+import android.view.WindowManager
+import android.widget.*
+import com.vordhosbn.shellcase.Job
+import com.vordhosbn.shellcase.R
+import com.vordhosbn.shellcase.harnesses.codex.Codex
+import com.vordhosbn.shellcase.tools.AndroidAccess
+import com.vordhosbn.shellcase.workspace.Workspace
+
+/** A short action sheet on phones, with scrolling for small windows and large text. */
+abstract class Sheets(activity: Activity) : Widgets(activity) {
+    protected var current: Dialog? = null
+        private set
+
+    fun dismiss() { current?.dismiss() }
+
+    protected fun sheet(
+        title: String, glyph: Int, secure: Boolean = false, onDismiss: () -> Unit = {},
+        content: LinearLayout.(Dialog) -> Unit
+    ) {
+        dismiss()
+        val dialog = Dialog(activity)
+        current = dialog
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
+        val card = column().apply {
+            background = shape(0xff141416.toInt(), 22, stroke)
+            setPadding(dp(18), dp(12), dp(18), dp(20))
+            add(row()).apply {
+                add(icon(glyph, 26, accent))
+                add(label(title, 21, ink, true), weight = 1f, start = 12).isAccessibilityHeading = true
+                add(iconButton(R.drawable.ic_close, "Close") { dialog.dismiss() })
+            }
+            content(dialog)
+        }
+        val viewport = ScrollView(activity).apply {
+            setPadding(dp(10), dp(12), dp(10), dp(12))
+            isVerticalScrollBarEnabled = false
+            addView(card)
+        }
+        dialog.setContentView(viewport)
+        dialog.setOnDismissListener {
+            if (current === dialog) {
+                current = null
+                onDismiss()
+            }
+        }
+        dialog.window!!.apply {
+            if (secure) addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            setBackgroundDrawableResource(android.R.color.transparent)
+            setDimAmount(0.68f)
+            setGravity(Gravity.BOTTOM)
+            setLayout(minOf(dp(580), resources.displayMetrics.widthPixels), WRAP_CONTENT)
+        }
+        dialog.show()
+    }
+
+    protected fun editor(hintText: String, multiline: Boolean) = EditText(activity).apply {
+        typeface = Typeface.MONOSPACE
+        textSize = 14f
+        setTextColor(ink)
+        setHintTextColor(muted)
+        hint = hintText
+        isSaveEnabled = false
+        importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
+        isSingleLine = !multiline
+        inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS or
+            (if (multiline) InputType.TYPE_TEXT_FLAG_MULTI_LINE else 0)
+        if (multiline) {
+            minLines = 3
+            maxLines = 8
+            gravity = Gravity.TOP or Gravity.START
+        }
+        setPadding(dp(14), dp(14), dp(14), dp(14))
+        background = shape(Color.BLACK, 12, stroke)
+    }
+
+    protected fun LinearLayout.output(text: TextView, height: Int): ScrollView {
+        val scroll = add(ScrollView(activity), 16)
+        scroll.layoutParams.height = height
+        scroll.background = shape(Color.BLACK, 12, stroke)
+        scroll.setPadding(dp(14), dp(14), dp(14), dp(14))
+        scroll.addView(text.apply {
+            typeface = Typeface.MONOSPACE
+            setLineSpacing(dp(4).toFloat(), 1f)
+            setTextIsSelectable(true)
+            isSaveEnabled = false
+        }, MATCH_PARENT, WRAP_CONTENT)
+        return scroll
+    }
+}
+
+class HostDialogs(
+    activity: Activity,
+    private val workspace: Workspace,
+    private val launch: (Job, String) -> Unit
+) : Sheets(activity) {
+    fun command() = sheet("Run command", R.drawable.ic_terminal) { dialog ->
+        note("Bash runs in the private workspace with Shellcase’s Android permissions.")
+        val input = add(editor("Enter a Bash command", true), 16)
+        val example = "uname -m && pwd && nproc"
+        input.setText(example)
+        input.selectAll()
+        button("Run", R.drawable.ic_play) {
+            val command = input.text.toString()
+            if (command.isBlank()) input.error = "Enter a command"
+            else {
+                dialog.dismiss()
+                launch(Job.RUN, command)
+            }
+        }
+    }
+
+    fun guide() {
+        runCatching {
+            val notes = activity.assets.open("agent-notes.md").bufferedReader().use { it.readText() }
+            val guide = Codex.guide(workspace, notes)
+            sheet("Agent notes", R.drawable.ic_document) { dialog ->
+                note("Codex · AGENTS.md · Applies to new sessions")
+                output(label(guide.section, 14), minOf(dp(380), resources.displayMetrics.heightPixels / 2))
+                val action = if (guide.installed) "Remove section" else "Add section"
+                button(action, if (guide.installed) R.drawable.ic_close else R.drawable.ic_plus) {
+                    dialog.dismiss()
+                    runCatching { guide.apply() }.onSuccess { message("AGENTS.md updated for new sessions.") }
+                        .onFailure { message(it.message.orEmpty()) }
+                }
+            }
+        }.onFailure { message(it.message.orEmpty()) }
+    }
+
+    fun disconnect() = sheet("Disconnect account?", R.drawable.ic_unlink) { dialog ->
+        note("This disables remote access through T3 Connect and clears the T3 account authorization for this environment.")
+        button("Disconnect", R.drawable.ic_unlink) {
+            dialog.dismiss()
+            launch(Job.LOGOUT, "")
+        }
+        button("Cancel", primary = false) { dialog.dismiss() }
+    }
+
+    fun sharedFiles(allowed: Boolean) = sheet("Shared files", R.drawable.ic_lock) { dialog ->
+        note(if (allowed) "All files access is on." else "All files access is off.")
+        note("With this Android permission, every process in Shellcase can read and change shared files, including Downloads. Codex approvals are separate.")
+        button("Manage Android access", R.drawable.ic_external) {
+            dialog.dismiss()
+            runCatching { AndroidAccess.manageSharedFiles(activity) }
+                .onFailure { message("Open All files access in Android Settings.") }
+        }
+    }
+}

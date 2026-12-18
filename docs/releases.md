@@ -33,9 +33,9 @@ Inspect the commit and tag. For example, a release of 0.2.0 on `main` can be che
 
 | Build | Application ID | Version shown on Tools |
 | --- | --- | --- |
-| Local debug | `dev.shellcase.host.debug` | `0.1.0+gb4013a5`, with `.dirty` for local edits |
-| CI test | `dev.shellcase.host.ci` | Base version plus the tagged Git revision |
-| Production variant | `dev.shellcase.host` | Plain version, such as `0.1.0` |
+| Local debug | `com.vordhosbn.shellcase.debug` | `0.1.0+gb4013a5`, with `.dirty` for local edits |
+| CI test | `com.vordhosbn.shellcase.ci` | Base version plus the tagged Git revision |
+| Production variant | `com.vordhosbn.shellcase` | Plain version, such as `0.1.0` |
 
 A source archive without Git metadata uses `+unknown` for debug builds. Build a local copy of the CI variant with `./gradlew -PshellcaseCi=true :android:assembleDebug`.
 

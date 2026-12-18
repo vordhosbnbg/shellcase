@@ -101,12 +101,12 @@ def compileVectors = tasks.register('compileVectors') {
 }
 
 android {
-    namespace 'dev.shellcase.host'
+    namespace 'com.vordhosbn.shellcase'
     compileSdk 35
     ndkVersion '30.0.16248370'
     buildFeatures { buildConfig = true }
     defaultConfig {
-        applicationId 'dev.shellcase.host'
+        applicationId 'com.vordhosbn.shellcase'
         minSdk 29
         targetSdk 35
         versionCode appVersion.versionCode.toInteger()

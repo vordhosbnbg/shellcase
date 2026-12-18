@@ -45,7 +45,7 @@ jobs:
           code=$(sed -n 's/^versionCode=//p' version.properties)
           name="${GITHUB_REF_NAME#v}+g$(git rev-parse --short=7 HEAD)"
           echo "$package"
-          [[ "$package" == "package: name='dev.shellcase.host.ci' versionCode='$code' versionName='$name' "* ]]
+          [[ "$package" == "package: name='com.vordhosbn.shellcase.ci' versionCode='$code' versionName='$name' "* ]]
           mkdir -p build/artifacts
           cp "$apk" "build/artifacts/shellcase-$GITHUB_REF_NAME-arm64-test.apk"
           cd build/artifacts

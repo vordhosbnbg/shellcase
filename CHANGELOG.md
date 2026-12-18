@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Shellcase now uses the Android application ID `com.vordhosbn.shellcase`. Android installs this build alongside earlier versions. Keep the old app installed until you have copied any projects you need from its private workspace. Sign in again and grant permissions in the new app.
 - Install Claude Code and Google Antigravity alongside Codex. Manage each harness from its icon on Host, including browser sign-in and account checks through the local T3 server.
 
 - Switch between Host, Connect and Tools from a fixed bottom bar. The new AMOLED theme uses black backgrounds, red controls and vector illustrations.

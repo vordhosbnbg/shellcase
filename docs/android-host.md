@@ -4,7 +4,9 @@
 
 ## First use
 
-1. [Build the debug APK](../README.md#build-the-prototype) and install it on an ARM64 Android device. The debug ID is `dev.shellcase.host.debug`. It can coexist with stock Cortex. It starts with its own home, accounts, server identity and permission grants. Keep the existing setup until the new one has passed the same phone tests.
+**Upgrading from the original application ID?** Android treats the renamed app as a separate installation. Keep your old installation until you have transferred your projects. Stop its T3 server before starting the new one, since both use port 39853. Set up permissions, sign-ins and T3 pairing again in the new app.
+
+1. [Build the debug APK](../README.md#build-the-prototype) and install it on an ARM64 Android device. The debug ID is `com.vordhosbn.shellcase.debug`. It can coexist with stock Cortex. It starts with its own home, accounts, server identity and permission grants. Keep the existing setup until the new one has passed the same phone tests.
 2. On **Host**, tap **Set up** in the Ubuntu panel, then install **T3**. The Ubuntu archive is bundled. T3 downloads about 183 MB.
 3. With the server stopped, tap a [harness](#harnesses) on **Host** and install it. Repeat for any others you want. The check mark means installed. It does not indicate account status.
 4. Tap the red play icon on **Host** and wait for **Online**. The square icon stops the server. On Android 13 and later, allow notifications to get a persistent stop control in the notification shade.
@@ -59,21 +61,21 @@ The harness marks use the original SVG paths from the [OpenAI Codex header](http
 
 The [SVG sources](../android/src/main/svg) define the launcher, notification, tab icons and panel illustrations. The Gradle task `compileVectors` converts them to Android vector drawables with the Android build tools. Edit the SVGs directly. The generated XML lives under `android/build/svg-res`.
 
-The [Android host](../android/src/main/kotlin/dev/shellcase/host) is one Gradle app module. The package boundaries follow the work each part owns.
+The [Android host](../android/src/main/kotlin/com/vordhosbn/shellcase) is one Gradle app module. The package boundaries follow the work each part owns.
 
 | Package | Responsibility |
 | --- | --- |
-| [runtime](../android/src/main/kotlin/dev/shellcase/host/runtime) | Boot Ubuntu, refresh DNS on network changes, open a terminal process and stage verified tool downloads. This is the only Shellcase package that imports Cortex. |
-| [server](../android/src/main/kotlin/dev/shellcase/host/server/T3Server.kt) | Pin [T3 0.1.16](https://github.com/pingdotgg/t3code/releases/tag/v0.1.16), start the loopback server, probe its local descriptor and define direct pairing and T3 Connect commands. |
-| [harnesses](../android/src/main/kotlin/dev/shellcase/host/harnesses/Harness.kt) | Define harnesses, pinned downloads, the shared Node dependency and account actions. |
-| [harnesses/codex](../android/src/main/kotlin/dev/shellcase/host/harnesses/codex) | Pin [Codex 0.178.0](https://www.npmjs.com/package/@openai/codex/v/0.178.0-linux-arm64), define sign-in commands, detect the model cache and manage the optional agent notes. |
-| [workspace](../android/src/main/kotlin/dev/shellcase/host/workspace/Workspace.kt) | Locate projects and tool homes under `~/.shellcase`. Refresh the managed scripts without overwriting projects or credentials. |
-| [tools](../android/src/main/kotlin/dev/shellcase/host/tools/AndroidAccess.kt) | Check Android grants and open the system permission screens for shared storage and notifications. |
-| [ui](../android/src/main/kotlin/dev/shellcase/host/ui) | Render the Host, Connect and Tools tabs and the task console. |
+| [runtime](../android/src/main/kotlin/com/vordhosbn/shellcase/runtime) | Boot Ubuntu, refresh DNS on network changes, open a terminal process and stage verified tool downloads. This is the only Shellcase package that imports Cortex. |
+| [server](../android/src/main/kotlin/com/vordhosbn/shellcase/server/T3Server.kt) | Pin [T3 0.1.16](https://github.com/pingdotgg/t3code/releases/tag/v0.1.16), start the loopback server, probe its local descriptor and define direct pairing and T3 Connect commands. |
+| [harnesses](../android/src/main/kotlin/com/vordhosbn/shellcase/harnesses/Harness.kt) | Define harnesses, pinned downloads, the shared Node dependency and account actions. |
+| [harnesses/codex](../android/src/main/kotlin/com/vordhosbn/shellcase/harnesses/codex) | Pin [Codex 0.178.0](https://www.npmjs.com/package/@openai/codex/v/0.178.0-linux-arm64), define sign-in commands, detect the model cache and manage the optional agent notes. |
+| [workspace](../android/src/main/kotlin/com/vordhosbn/shellcase/workspace/Workspace.kt) | Locate projects and tool homes under `~/.shellcase`. Refresh the managed scripts without overwriting projects or credentials. |
+| [tools](../android/src/main/kotlin/com/vordhosbn/shellcase/tools/AndroidAccess.kt) | Check Android grants and open the system permission screens for shared storage and notifications. |
+| [ui](../android/src/main/kotlin/com/vordhosbn/shellcase/ui) | Render the Host, Connect and Tools tabs and the task console. |
 
-When you tap the play icon on **Host**, [MainActivity](../android/src/main/kotlin/dev/shellcase/host/MainActivity.kt) sends a job to [HostService](../android/src/main/kotlin/dev/shellcase/host/HostService.kt). The service starts a [foreground notification](https://developer.android.com/develop/background-work/services/fgs/launch) and runs [HostRunner](../android/src/main/kotlin/dev/shellcase/host/HostRunner.kt) on a worker thread. The runner prepares Ubuntu and opens a terminal with the command defined by the T3 integration. The [launcher](../android/src/main/assets/shellcase) sets the physical home and working directory. [host.sh](../android/src/main/assets/host.sh) starts T3 directly or through the [Codex compatibility helper](../scripts/cortex-runtime.py) when Codex is installed. The host manages `~/provider.mjs`, `~/shellcase`, `~/host.sh`, `~/cortex-login.py` and `~/cortex-runtime.py`. Put personal scripts elsewhere.
+When you tap the play icon on **Host**, [MainActivity](../android/src/main/kotlin/com/vordhosbn/shellcase/MainActivity.kt) sends a job to [HostService](../android/src/main/kotlin/com/vordhosbn/shellcase/HostService.kt). The service starts a [foreground notification](https://developer.android.com/develop/background-work/services/fgs/launch) and runs [HostRunner](../android/src/main/kotlin/com/vordhosbn/shellcase/HostRunner.kt) on a worker thread. The runner prepares Ubuntu and opens a terminal with the command defined by the T3 integration. The [launcher](../android/src/main/assets/shellcase) sets the physical home and working directory. [host.sh](../android/src/main/assets/host.sh) starts T3 directly or through the [Codex compatibility helper](../scripts/cortex-runtime.py) when Codex is installed. The host manages `~/provider.mjs`, `~/shellcase`, `~/host.sh`, `~/cortex-login.py` and `~/cortex-runtime.py`. Put personal scripts elsewhere.
 
-[HostSessions](../android/src/main/kotlin/dev/shellcase/host/HostSessions.kt) allows one server and one compatible task at a time. Both the UI and service check the same rules. Stop the server to install packages or link a T3 Connect account. Direct pairing and the account controls for Claude Code and Antigravity require an online server. The app discards the server's pairing banner and expires completed command output from memory after five minutes. T3 and the harnesses maintain their own private state and logs.
+[HostSessions](../android/src/main/kotlin/com/vordhosbn/shellcase/HostSessions.kt) allows one server and one compatible task at a time. Both the UI and service check the same rules. Stop the server to install packages or link a T3 Connect account. Direct pairing and the account controls for Claude Code and Antigravity require an online server. The app discards the server's pairing banner and expires completed command output from memory after five minutes. T3 and the harnesses maintain their own private state and logs.
 
 Closing the activity leaves the service running. A force-stop or reboot requires another explicit start. Reopening the app reads installed files and checks live session state. Clearing app storage or uninstalling erases the private workspace and credentials.
 
