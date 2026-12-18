@@ -1,0 +1,10 @@
+[Unit]
+Description=Shellcase mutual TLS bridge to the phone
+Requires=shellcase-phone.socket
+After=shellcase-phone.socket
+
+[Service]
+EnvironmentFile=%h/.shellcase-desktop/phone.conf
+ExecStart=/usr/bin/python3 -I %h/.shellcase-desktop/cortex-desktop.py connect ${PHONE_IP}
+NoNewPrivileges=true
+UMask=0077

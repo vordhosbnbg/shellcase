@@ -1,0 +1,8 @@
+[Unit]
+Description=Shellcase phone on the desktop loopback interface
+
+[Socket]
+ListenStream=127.0.0.1:39844
+
+[Install]
+WantedBy=sockets.target
