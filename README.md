@@ -2,18 +2,32 @@
 
 *Your development environment, in your pocket.*
 
-Shellcase is a planned Android app for working on Git repositories directly on your phone. The goal is to open a project, start a Codex task in T3 Code, run tests in a terminal, and review the diff from the same device.
+Shellcase hosts a development environment on an Android phone. Run T3 Code locally, use Codex to work in a private checkout and optionally give tools access to shared files such as Downloads.
 
-**Status** · Early design. There is no installable APK yet.
+**Status** · The [standalone Android prototype](docs/android-host.md) builds an ARM64 APK. It has a separate app identity and data directory. The [earlier phone experiments](docs/cortex-feasibility.md) used stock Cortex and an optional [desktop bridge](docs/desktop.md). The standalone app supports desktop access through T3 Connect.
 
-## How it will work
+## Build the prototype
 
-- [Termux](https://github.com/termux/termux-app) provides a native Android shell, Git, and development tools.
-- The [T3 Code](https://github.com/pingdotgg/t3code) server runs on the phone and listens on localhost.
-- [Codex](https://github.com/openai/codex) works in the local checkout alongside the tools you use in the terminal.
+Use JDK 17, Android SDK 35, CMake 3.22.1 and NDK 30.0.16248370. Set `ANDROID_HOME` to your SDK directory.
+
+```sh
+git submodule update --init --recursive
+./gradlew :android:assembleDebug :android:testDebugUnitTest
+```
+
+The APK is at `android/build/outputs/apk/debug/android-debug.apk`. On first build, Gradle downloads the pinned Cortex release and verifies its SHA-256 before extracting the Ubuntu assets. T3 and Codex download on demand in the app.
+
+## How it works
+
+- Shellcase builds the runtime and PTY from the [official Cortex submodule](vendor/cortex). A foreground service owns the server while the Android UI is closed.
+- The [T3 Code](https://github.com/pingdotgg/t3code) server listens on phone loopback. Use **Connect** for direct pairing or experimental T3 Connect linking.
+- [Codex](https://github.com/openai/codex) runs alongside the project tools. Shellcase offers [Android guidance](docs/agent-notes.md) for its private Codex home.
 
 The phone hosts the workspace and runs commands without a PC or virtual machine. Using OpenAI-hosted models still requires an internet connection.
 
-## First milestone
+## First milestone for the standalone app
 
-Complete one end-to-end task on an ARM64 Android phone. Clone a repository, ask Codex to make a change through T3 Code, run the tests, then inspect and commit the diff. Once that works reliably, package setup and startup into the app.
+Verify both workflows on an ARM64 Android phone.
+
+1. Ask Codex through T3 Code to read and update a test file in Downloads. Verify the change in Android's file manager.
+2. Clone a repository, ask Codex to make a change through T3 Code, run the tests, then inspect and commit the diff.

@@ -1,0 +1,109 @@
+# Shellcase Android host
+
+**Decision for Level 1** · Keep Shellcase as the app that owns the environment. Use the existing T3 clients for chat, reviews and project navigation. A phone can host the server without an open conversation, and a desktop can reconnect to the same environment. This gives us one place to fix Android process management and package installation without maintaining a second implementation of T3’s client.
+
+## First use
+
+1. [Build the debug APK](../README.md#build-the-prototype) and install it on an ARM64 Android device. The debug ID is `dev.shellcase.host.debug`. It can coexist with stock Cortex. It starts with its own home, accounts, server identity and permission grants. Keep the existing setup until the new one has passed the same phone tests.
+2. On **Host**, select **Set up Ubuntu**. This uses the bundled archive. Install **T3** and optionally **Codex** while T3 is stopped. Allow space for both compressed and unpacked packages. The two archives total about 346 MB before Ubuntu dependencies. The CLI installers run a version check before promoting each staged directory.
+3. **Sign in with device code** uses the [Codex login helper](../scripts/cortex-login.py). Complete sign-in in a browser. Use **Check sign-in** to verify it. This is separate from pairing a client with T3 or linking a T3 account.
+4. **Start server** and wait for **Online**. On Android 13 and later, allow notifications to get a persistent stop control in the notification shade. Pick a connection method below.
+5. Refresh providers from T3 after Codex sign-in. The initial server uses the [DNS relay](../scripts/cortex-runtime.py). After Codex writes its model cache, stop and start T3 to load direct tools and hosted web search. Set the approval policy in T3. The host leaves it unchanged.
+6. In **Tools**, run the sample shell command and use the resolved workspace path when adding a project in T3. Each command starts a new Bash process. Files persist across commands. Shell variables and the current directory do not.
+
+### Connecting
+
+- **Direct pairing** works with a T3 client on the same phone. Generate a five-minute token, then enter it and `http://127.0.0.1:39853` in the client's environment settings. Treat the token like a password. Close and clear the result when done. A computer's loopback points back to the computer. The earlier [mutual TLS bridge](desktop.md) still targets the separate Cortex setup.
+- **T3 Connect** is experimental. Stop T3, link with the headless [T3 Connect CLI](https://github.com/pingdotgg/t3code/blob/v0.1.16/apps/server/src/cli/connect.ts) and follow its account and tunnel prompts. Start the server afterward. Use **Check connection** to inspect the route. Stop the server before **Disconnect account**, which runs `t3 connect logout`. Linking and a working remote route are separate checks. Test the managed tunnel on real ARM hardware before relying on it. Shellcase never binds an unauthenticated listener on Wi-Fi.
+- **Codex sign-in** only authenticates the model provider. A client with a valid pairing can operate the environment independently of that login. Review and revoke clients in T3.
+
+### Troubleshooting T3 Connect
+
+The Host badge checks the loopback server. **Check connection** asks T3 to probe its public address from the phone. These checks cover different parts of the connection.
+
+- **Pending server startup** after signing in means T3 still needs to provision the environment. If a restart does not help, check T3's private server trace for a managed tunnel limit. Each Shellcase installation that hosts a managed tunnel needs an available host slot. To release one, deregister an unused host in the [T3 Connect account menu](https://github.com/pingdotgg/t3code/blob/v0.1.16/docs/user/remote-access.md) and restart Shellcase’s server.
+- **Address does not resolve** can be a cached negative DNS answer, even when the tunnel is registered. Check whether a client on another network can reach the same environment. On the test network, the negative response persisted through a router reboot. Waiting for its DNS TTL to expire avoids changing system settings or reconnecting the account.
+- The host refreshes Ubuntu's resolver configuration before launching commands and watches [Android's default network](https://developer.android.com/develop/connectivity/network-ops/reading-network-state) while the service runs. It uses Cortex's resolver selection and atomic file replacement. Shellcase does not change Android's system DNS. After a network handoff, let the tunnel reconnect and run a fresh check.
+
+### Optional access
+
+**Manage Android access** opens the system's [All files access](https://developer.android.com/training/data-storage/manage-all-files) settings for Shellcase on Android 11+. This grant covers shared storage. Other apps' private directories remain protected. It is independent of T3's per-thread approvals. Keep the grant off for private projects. Review the store restrictions before considering Play distribution.
+
+All guest programs run under the [same Android app identity](https://github.com/ssfuisu/cortex/blob/v1.30.6/SECURITY.md). Commands can read account state in the app's home. A workspace directory is no sandbox. Ubuntu sudo does not grant Android root. The prototype omits the Cortex Android API server. Add any future capabilities, such as clipboard access, individually with an Android-side permission check and a revocation path.
+
+**Review agent notes** previews the bundled [section](agent-notes.md). Adding it affects only `$CODEX_HOME/AGENTS.md` in this installation. The app preserves existing instructions and offers to remove an unchanged section. It refuses to modify a changed block, a symlink or a home with a nonempty [higher-priority override](https://learn.chatgpt.com/docs/agent-configuration/agents-md). Start a new Codex session after changing the file.
+
+## Integration boundary
+
+- [Gradle](../android/build.gradle) compiles the runtime, PTY, document path helper and native libraries from [Cortex 1.30.6](https://github.com/ssfuisu/cortex/tree/v1.30.6), pinned at `2ae595df6673f60d31b33f30ea951b9f59f69d8b`. Keeping the original Java packages preserves JNI lookup. Upstream's terminal activity, updater and tab lifecycle stay outside the APK. No upstream patch is required.
+- The [Cortex release](https://github.com/ssfuisu/cortex/releases/tag/v1.30.6) supplies generated Ubuntu, hook and package assets absent from Git. Gradle checks the pinned SHA-256 before extraction and includes Cortex's license. To build offline after Gradle dependencies are cached, retain `build/downloads/cortex.apk`. Update the gitlink, archive URL, digest and regression tests together. Before public distribution, audit the Ubuntu package sources, notices and redistribution terms.
+- [CortexHost](../android/src/main/kotlin/dev/shellcase/host/CortexHost.kt) bootstraps the filesystem, verifies and unpacks [T3 0.1.16](https://github.com/pingdotgg/t3code/releases/tag/v0.1.16) and [Codex 0.178.0](https://www.npmjs.com/package/@openai/codex/v/0.178.0-linux-arm64), and opens PTYs. [The launcher](../android/src/main/assets/shellcase) sets a single resolved home. The host manages `~/shellcase`, `~/host.sh`, `~/cortex-login.py` and `~/cortex-runtime.py`. Put personal scripts elsewhere.
+- [HostService](../android/src/main/kotlin/dev/shellcase/host/HostService.kt) owns one server and one short-running task at a time. A user action starts the [foreground service](https://developer.android.com/develop/background-work/services/fgs/launch). Server status comes from the environment endpoint. The app keeps command output in memory and expires completed results after five minutes. It discards the server's pairing banner. T3 and Codex maintain their own private state and logs.
+- The service allows work to continue when the activity closes. A force-stop or reboot requires another explicit start. Reopening the app reads installed files. It never trusts a saved “running” flag. Clearing app storage or uninstalling erases the private workspace and credentials.
+
+## What has been tested
+
+A clean Gradle build, JVM tests and Android lint ran on JDK 17. The optional CLI tests use local binaries in disposable homes. They exercise the launchers with T3 pairing and restart, plus the Codex app-server environment rules.
+
+```sh
+./gradlew :android:assembleDebug :android:testDebugUnitTest :android:lintDebug
+SHELLCASE_TEST_T3="$(command -v t3)" SHELLCASE_TEST_CODEX="$(command -v codex)" python3 -m unittest discover -s tests
+```
+
+### Physical phone · 18 December 2026
+
+The standalone debug build ran on a Samsung SM-S908B with Android 16 and native ARM64. It installed alongside stock Cortex with shared storage access left off. No emulator CPU adjustments were used.
+
+- The app set up Ubuntu, downloaded and installed T3 0.1.16 and Codex 0.178.0, and installed Git 2.53.0, Python 3.14.4 and venv. The command lab created a disposable virtual environment and pip installed websockets 17.0.
+- The Codex app-server ran Bash, edited a disposable file and read it back. Passing a guest path under `/home` as its working directory caused a spawn error. The physical path under `$SC_DIR/workspace` worked. Use the path shown on **Host** when adding a T3 project.
+- The main T3 server generated a direct pairing link. After device sign-in, a provider refresh reported an authenticated Codex account with nine models. Stop/start preserved the environment ID and authentication. The active launcher loaded the direct-tool catalog and the hosted-search flag.
+- A temporary T3 instance used the installed launcher and the same Codex account with its own T3 data directory. In Auto mode, GPT-6.3 Astra reproduced a failing arithmetic test, patched the implementation and reran the test successfully. A separate check verified the exact edit, the unchanged test, the random marker in the reply and a fresh passing run. The temporary server and checkout were removed.
+- During ADB text injection, the keyboard inserted a space in a filename ending in `.py`. An extensionless diagnostic script worked. Check manual typing and paste separately.
+
+### T3 Connect and network handoff · 18 December 2026
+
+On Android 16, the CLI installed and validated cloudflared 2026.10.4. Account authorization succeeded. At the account’s three-tunnel limit, the CLI reported a pending environment and the server trace recorded the rejection. After an unused slot was released, restarting the server provisioned Shellcase under the desktop’s account. The tunnel registered four QUIC connections.
+
+The Wi-Fi resolver initially returned NXDOMAIN for the new host even while public resolvers returned addresses. Using a one-off public lookup, a desktop client verified the tunnel's TLS certificate, matched the phone's environment ID and read the authenticated Codex provider status over a secure WebSocket with a short-lived read-only session. This tested the public route independently of the earlier desktop bridge.
+
+The initial standalone app retained the Wi-Fi resolver after setup. An in-place update added DNS refreshes at command startup and when Android's default network changes. With Wi-Fi off, **Check connection** reported a reachable tunnel with four connections. A desktop probe saw brief 502 and 530 responses during the handoff, then successful responses. On returning to Wi-Fi the resolver file had been refreshed and the environment ID stayed the same.
+
+After the negative DNS cache expired, the desktop fetched both the public environment descriptor and web app with HTTP 200 using normal Wi-Fi DNS. The descriptor matched the phone's local environment ID. A new read-only WebSocket session reported an authenticated Codex provider with nine models. The phone's status check then passed over Wi-Fi too. The desktop user confirmed the connection. The new environment was renamed from `localhost` to `Shellcase`. The old stock Cortex desktop entry was removed and its bridge disabled.
+
+### Full access and package installation over T3 Connect · 18 December 2026
+
+A desktop test client verified the public HTTPS endpoint against the standalone app's environment ID and started a live GPT-6.3 Astra turn over the relay's secure WebSocket. The client used a short-lived T3 session. Wireless ADB handled setup and independent verification. Android's All files access was already enabled. T3 recorded Full access with zero approval requests, and Codex recorded `danger-full-access` for the private test checkout.
+
+- Codex read a disposable file in Downloads, appended a line with `apply_patch` and read it again. The original random marker was absent from the prompt. The reply included both lines and an independent Android read confirmed the exact bytes.
+- Codex created a virtual environment and installed the hash-pinned `six==1.17.0` wheel with pip's cache disabled. APT installed GNU Make 4.4.1-3 for ARM64. A separate shell ran `pip check` and repeated `make verify` with the result `PASS aarch64 1.17.0 55`. The only files flagged by `dpkg --verify make` were eight documents excluded by the image's dpkg rules. All installed files with recorded checksums matched.
+- Cleanup removed the Downloads file, virtual environment, Make package and cached archive. All 182 original packages and versions matched the baseline. The existing Cortex `coreutils-from-uutils` audit warning was unchanged. The test project and thread were retained for inspection.
+
+### Background reliability on battery · 18 December 2026
+
+The SM-S908B was unplugged. Android already listed Shellcase as exempt from battery optimization. The test left that setting, CPU affinity and power management unchanged. The T3 Connect client sent a live Codex turn in the existing verification thread. A single Python worker hashed 12 MiB every two seconds, recorded its allowed CPUs, process CPU time and elapsed time, and returned a fresh random marker. A desktop verifier recomputed every rolling checksum and compared the marker on disk with the agent's reply.
+
+The test client disconnected during the command. Shellcase went to the background, the screen was locked and the foreground service stayed active. For over two minutes the test controller sent no ADB commands or relay probes. The command finished before the client reconnected. T3 showed one run and one successful command. All 76 samples matched over 150.8 seconds, with a longest gap of 2.23 seconds. A new command sent while the phone was still locked also completed and matched all five samples.
+
+The worker initially had CPUs 0–7 available. After the screen turned off it had CPUs 0–2. Median CPU time per hash batch went from about 11 ms in the foreground to 70 ms while locked. This measures a short, single-threaded workload with pauses between batches. Android reported light idle at the end. Deep idle, extended suspend and the default battery policy still need separate tests.
+
+A separate two-minute run finished on Wi-Fi. With Wi-Fi subsequently off and wireless ADB disconnected, a new authenticated T3 Connect client sent a command to the locked phone over mobile data. The command finished and its four checksums and marker matched after Wi-Fi returned.
+
+For the timed handoff, the controller switched off Wi-Fi after sample 9 of 46, with the phone locked and the command still running. The original WebSocket closed. HTTPS probes recorded one timeout and one HTTP 502, with 6.03 seconds between successful environment checks. The same worker completed samples 11–13 during that gap. All 46 samples matched over 90.38 seconds, with a longest gap of 2.21 seconds between samples.
+
+A fresh authenticated WebSocket found the same run in progress. The test client never resubmitted the command. T3 recorded a single run and a single command with exit code 0, and Codex returned its final marker over mobile data. After Wi-Fi returned, the desktop verified all 192 rolling checksums and all five result markers against the phone's files. The original host and relay processes were still running, with the same environment ID and four tunnel connections. The temporary workers, logs and session helper were removed. The verification thread was retained. Automatic reconnection in the desktop UI remains unverified.
+
+### Emulator checks
+
+**Android 15 emulator, Google APIs x86-64 image with ARM translation.** The app unpacked Ubuntu without shared storage access, ran the sample Bash command in the resolved workspace and added and removed the optional guidance. The T3 download passed its digest and version checks. The native Cortex tar reader succeeded where the guest's tar had reported bad file descriptors.
+
+The emulator required the [Cortex test runner setup](https://github.com/ssfuisu/cortex/blob/v1.30.6/tests/e2e/run-emulator-test.sh) for translated executables. With four CPUs, T3 workers aborted. For the successful runs, the test harness limited the running app's threads to one CPU with `taskset -ap 1` before tapping **Start server**. This adjustment was external to the app and specific to the emulator. T3 reached HTTP 200 on the environment endpoint, continued serving in the background, produced a direct pairing link in the app and stopped on request. The final APK was installed over the earlier build and the server started again with the same environment ID. A client did not redeem the test token.
+
+The Codex archive passed SHA-256 verification and unpacked. The ARM-translated program crashed with SIGSEGV on `codex --version` even with the CPU limit. An earlier build also stalled in an Ubuntu package pre-install script under translation. The installer now checks the CLI before starting apt and discards a failed staging directory. See the [earlier stock Cortex phone results](cortex-feasibility.md) for the separate setup.
+
+## Remaining phone checks
+
+1. Redeem a direct pairing link in a T3 client. Exercise hosted search from a Codex turn in the standalone app.
+2. Test longer screen-off work with the default battery policy, then a stop/start and a reboot. Check that the environment ID stays stable, paired clients reconnect, credentials survive and no stale server owns the port.
+3. Check that revoking shared storage blocks access to a fresh test file. Compare Supervised and Auto approvals with the Full access result while the Android grant is enabled.
+4. Test account disconnection and revocation in a disposable environment.
+5. Consider more harnesses, profiles or local inference only after this path is reliable. A T3 mobile integration can later consume the host controls without inheriting the Ubuntu bootstrap and server lifecycle.
