@@ -1,4 +1,4 @@
-package dev.shellcase.host
+package dev.shellcase.host.harnesses.codex
 
 import java.io.File
 import java.nio.file.Files

@@ -1,4 +1,4 @@
-package dev.shellcase.host
+package dev.shellcase.host.harnesses.codex
 
 import org.junit.Assert.*
 import org.junit.Rule
