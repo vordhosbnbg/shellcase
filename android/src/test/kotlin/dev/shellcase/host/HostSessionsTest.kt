@@ -29,7 +29,7 @@ class HostSessionsTest {
             assertFalse(sessions.canStart(Job.PAIR))
             server.updateHealth(T3Server.Health.ONLINE)
             assertTrue(sessions.canStart(Job.PAIR))
-            for (job in listOf(Job.SETUP, Job.SERVE, Job.T3, Job.CODEX, Job.LINK, Job.LOGOUT)) {
+            for (job in listOf(Job.SETUP, Job.SERVE, Job.T3, Job.CODEX, Job.CLAUDE, Job.ANTIGRAVITY, Job.LINK, Job.LOGOUT)) {
                 assertNull(sessions.start(job))
             }
             val task = requireNotNull(sessions.start(Job.STATUS))
@@ -46,6 +46,25 @@ class HostSessionsTest {
         server.finish("Exited with code 1")
         assertEquals("Stopped", server.status)
         assertTrue(sessions.canStart(Job.SERVE))
+    }
+
+    @Test fun providerAccountsRequireAnOnlineServer() {
+        val actions = listOf(Job.CLAUDE_LOGIN, Job.CLAUDE_CHECK, Job.ANTIGRAVITY_LOGIN, Job.ANTIGRAVITY_CHECK)
+        assertTrue(actions.none(sessions::canStart))
+        val server = requireNotNull(sessions.start(Job.SERVE))
+        server.run({ Process() }) {
+            assertTrue(actions.none(sessions::canStart))
+            server.updateHealth(T3Server.Health.ONLINE)
+            for (action in actions) {
+                val task = requireNotNull(sessions.start(action))
+                val process = Process()
+                task.run({ process }) { task.send("test") }
+                assertEquals(action.providerLogin, process.replies.isNotEmpty())
+                task.finish("Completed")
+            }
+            server.stop()
+            assertTrue(actions.none(sessions::canStart))
+        }
     }
 
     @Test fun protectPackageTransactionsButAllowDownloadCancellation() {

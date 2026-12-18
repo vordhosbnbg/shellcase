@@ -1,12 +1,17 @@
 """Check the exact commands shipped as Shellcase assets without a phone or account."""
+from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
+import select
+import shutil
+import signal
 import socket
 import subprocess
 import tempfile
 import time
 import unittest
+import urllib.error
 import urllib.request
 
 
@@ -41,6 +46,23 @@ class AndroidHostTest(unittest.TestCase):
             str(self.store / name) for name in ('workspace', 'codex-home', 't3-home')
         ])
 
+    def test_harnesses_share_the_server_path_and_keep_accounts_outside_packages(self):
+        for name in ('node/bin/node', 'claude/claude', 'antigravity/agy', 'codex/bin/codex'):
+            self.stub(name)
+        paths = self.invoke('run', 'command -v claude agy codex node && echo "$CLAUDE_CONFIG_DIR"')
+        self.assertEqual(paths.splitlines(), [
+            str(self.store / name) for name in (
+                'claude/claude', 'antigravity/agy', 'codex/bin/codex', 'node/bin/node', 'claude-home'
+            )
+        ])
+        for name in ('node', 'claude', 'antigravity'):
+            self.assertEqual(self.invoke(name, str(self.store / name)), '--version')
+        for action in ('provider-login', 'provider-check'):
+            for tool in ('claude', 'antigravity'):
+                self.assertEqual(subprocess.check_output(
+                    [*self.launch, action, tool, '39853'], env=self.env, text=True
+                ).splitlines(), [str(self.home / 'provider.mjs'), action, tool, '39853'])
+
     def test_server_bootstrap_before_and_after_codex(self):
         self.stub('t3/t3')
         self.assertEqual(self.invoke('serve', '39000').splitlines(),
@@ -64,42 +86,117 @@ class AndroidHostTest(unittest.TestCase):
             '--base-url', 'http://127.0.0.1:39500'
         ])
 
-    @unittest.skipUnless(os.environ.get('SHELLCASE_TEST_T3'), 'set SHELLCASE_TEST_T3')
-    def test_local_pair_and_restart(self):
-        # Use a real local T3 CLI in a disposable, unpaired environment.
+    @contextmanager
+    def claude_provider(self):
+        if not (os.environ.get('SHELLCASE_TEST_T3') and shutil.which('node')):
+            self.skipTest('set SHELLCASE_TEST_T3 and install Node.js 22+')
+        # Exercise the actual T3 auth RPC, including stream acknowledgements and callback
+        # routing. Only the CLI is a fixture. No browser, real code, account or model is used.
+        (self.store / 'node/bin').mkdir(parents=True)
+        (self.store / 'node/bin/node').symlink_to(shutil.which('node'))
+        shutil.copyfile(ASSETS / 'provider.mjs', self.home / 'provider.mjs')
+        (self.store / 'claude-home').mkdir()
+        binary = self.store / 'claude/claude'
+        binary.parent.mkdir()
+        binary.write_text('''#!/bin/bash
+case "$1 $2" in
+  "--version ") echo "2.1.337 (Claude Code)" ;;
+  "auth login")
+    echo $$ > "$CLAUDE_CONFIG_DIR/login-pid"
+    echo 'https://claude.ai/test-shellcase'
+    read -r code
+    test "$code" = test-reply-only || exit 1
+    touch "$CLAUDE_CONFIG_DIR/login-ok"
+    ;;
+  "auth status")
+    test -f "$CLAUDE_CONFIG_DIR/login-ok" || exit 1
+    echo '{"loggedIn":true}' ;;
+  *) exit 1 ;;
+esac
+''')
+        binary.chmod(0o700)
+        with self.server(self.prepare_server()) as (port, _):
+            with subprocess.Popen([*self.launch, 'provider-login', 'claude', port], env=self.env,
+                                  text=True, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as client:
+                try:
+                    self.assertTrue(select.select([client.stdout], [], [], 30)[0])
+                    self.assertEqual('CODE https://claude.ai/test-shellcase\n', client.stdout.readline())
+                    yield client, port
+                finally:
+                    if client.poll() is None:
+                        client.kill()
+
+    def test_t3_cancel_stops_the_provider_login(self):
+        # Cortex can signal the helper twice, once explicitly and once on PTY close.
+        with self.claude_provider() as (client, _):
+            pid = int((self.store / 'claude-home/login-pid').read_text())
+            client.send_signal(signal.SIGHUP)
+            time.sleep(0.001)
+            client.send_signal(signal.SIGHUP)
+            self.assertEqual(1, client.wait(timeout=5))
+            for _ in range(50):
+                try:
+                    os.kill(pid, 0)
+                except ProcessLookupError:
+                    return
+                time.sleep(0.1)
+            self.fail('T3 left the cancelled sign-in running')
+
+    def test_t3_provider_login_with_a_disposable_claude_cli(self):
+        with self.claude_provider() as (client, port):
+            output, _ = client.communicate('test-reply-only\n', timeout=30)
+            self.assertEqual(0, client.returncode)
+            self.assertIn('Signed in.', output)
+            self.assertNotIn('test-reply-only', output)
+            self.assertTrue((self.store / 'claude-home/login-ok').exists())
+            status = subprocess.check_output(
+                [*self.launch, 'provider-check', 'antigravity', port],
+                env=self.env, text=True, timeout=30
+            )
+            self.assertIn('Disabled in T3', status)
+
+    def prepare_server(self):
         (self.store / 't3').mkdir(parents=True)
         (self.store / 't3/t3').symlink_to(Path(os.environ['SHELLCASE_TEST_T3']).resolve(strict=True))
         with socket.socket() as sock:
             sock.bind(('127.0.0.1', 0))
-            port = str(sock.getsockname()[1])
+            return str(sock.getsockname()[1])
+
+    @contextmanager
+    def server(self, port):
         address = 'http://127.0.0.1:' + port
-        previous = None
-        for _ in range(2):
-            server = subprocess.Popen([*self.launch, 'serve', port], env=self.env,
-                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            try:
-                for attempt in range(120):
-                    self.assertIsNone(server.poll(), 'T3 exited during startup')
-                    try:
-                        with urllib.request.urlopen(address + '/.well-known/t3/environment', timeout=2) as r:
-                            identity = json.load(r)['environmentId']
-                        break
-                    except OSError:
-                        time.sleep(0.25)
-                else:
-                    self.fail('T3 did not become ready')
-                self.assertTrue(identity)
-                if previous is not None:
-                    self.assertTrue(identity == previous, 'T3 identity changed')
-                else:
-                    # Do not place the one-use token in failure reports.
-                    self.assertTrue(address + '/pair#token=' in self.invoke('pair', port))
-                previous = identity
-            finally:
-                server.terminate()
+        server = subprocess.Popen([*self.launch, 'serve', port], env=self.env,
+                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            for attempt in range(120):
+                self.assertIsNone(server.poll(), 'T3 exited during startup')
                 try:
-                    server.wait(timeout=10)
-                except subprocess.TimeoutExpired:
-                    server.kill()
-                    server.wait()
-                    self.fail('T3 did not stop on SIGTERM')
+                    with urllib.request.urlopen(address + '/.well-known/t3/environment', timeout=2) as r:
+                        identity = json.load(r)['environmentId']
+                    break
+                except urllib.error.HTTPError as error:
+                    error.close()
+                    time.sleep(0.25)
+                except OSError:
+                    time.sleep(0.25)
+            else:
+                self.fail('T3 did not become ready')
+            self.assertTrue(identity)
+            yield port, identity
+        finally:
+            server.terminate()
+            try:
+                server.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                server.kill()
+                server.wait()
+                self.fail('T3 did not stop on SIGTERM')
+
+    @unittest.skipUnless(os.environ.get('SHELLCASE_TEST_T3'), 'set SHELLCASE_TEST_T3')
+    def test_local_pair_and_restart(self):
+        port = self.prepare_server()
+        with self.server(port) as (_, identity):
+            # Do not place the one-use token in failure reports.
+            self.assertTrue('http://127.0.0.1:' + port + '/pair#token=' in self.invoke('pair', port))
+        with self.server(port) as (_, restarted):
+            self.assertTrue(restarted == identity, 'T3 identity changed')

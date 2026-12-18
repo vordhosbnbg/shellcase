@@ -5,11 +5,26 @@
 ## First use
 
 1. [Build the debug APK](../README.md#build-the-prototype) and install it on an ARM64 Android device. The debug ID is `dev.shellcase.host.debug`. It can coexist with stock Cortex. It starts with its own home, accounts, server identity and permission grants. Keep the existing setup until the new one has passed the same phone tests.
-2. On **Host**, tap **Set up** in the Ubuntu panel. This uses the bundled archive. Install **T3** and optionally **Codex** while T3 is stopped. Allow space for both compressed and unpacked packages. The two archives total about 346 MB before Ubuntu dependencies. The CLI installers run a version check before promoting each staged directory.
-3. **Sign in with device code** uses the [Codex login helper](../scripts/cortex-login.py). Complete sign-in in a browser. Use **Check sign-in** to verify it. This is separate from pairing a client with T3 or linking a T3 account.
-4. Tap the red play icon on **Host** and wait for **Online**. The square icon stops the server. On Android 13 and later, allow notifications to get a persistent stop control in the notification shade. Pick a connection method below.
-5. Refresh providers from T3 after Codex sign-in. The initial server uses the [DNS relay](../scripts/cortex-runtime.py). After Codex writes its model cache, stop and start T3 to load direct tools and hosted web search. Set the approval policy in T3. The host leaves it unchanged.
+2. On **Host**, tap **Set up** in the Ubuntu panel, then install **T3**. The Ubuntu archive is bundled. T3 downloads about 183 MB.
+3. With the server stopped, tap a [harness](#harnesses) on **Host** and install it. Repeat for any others you want. The check mark means installed. It does not indicate account status.
+4. Tap the red play icon on **Host** and wait for **Online**. The square icon stops the server. On Android 13 and later, allow notifications to get a persistent stop control in the notification shade.
+5. Tap the installed harness to sign in or check its account. Choose a [connection method](#connecting) to use the phone from a T3 client. Pick the provider and approval policy in T3.
 6. In **Tools**, tap **Run command** and run the sample. Tap the workspace path in **Tools** or the **Workspace** row on **Host** to copy the full Android path for a T3 project. The display shortens the path with `~`. Each command starts a new Bash process. Files persist across commands. Shell variables and the current directory do not.
+
+### Harnesses
+
+| Harness | Download | Account |
+| --- | --- | --- |
+| Codex 0.178.0 | 162 MB plus any missing Ubuntu prerequisites | Tap **Sign in with device code**. Use **Check sign-in** afterward. |
+| Claude Code 2.1.337 | 195 MB | Tap **Sign in with Claude** for a subscription. Choose other account types in [T3 provider settings](https://github.com/pingdotgg/t3code/blob/v0.1.16/docs/user/providers-claude.md). |
+| Antigravity 1.6.0 | 119 MB | Tap **Sign in with Google**. Shellcase creates T3's default Antigravity provider if missing. The [T3 account for Antigravity](https://github.com/pingdotgg/t3code/blob/v0.1.16/docs/user/providers-antigravity.md) is separate from the terminal's `agy login`. |
+
+Claude Code and Antigravity share one 57 MB Node.js download for the provider client. T3 also uses Node for Antigravity setup. Leave room for extraction. Each package is verified against a pinned SHA-256 digest and must pass a version check before installation. If the second download fails, a verified Node installation can be reused.
+
+- **Claude Code and Antigravity** require the local T3 server to be online during sign-in. Tap **Open browser**, complete the provider's instructions and return to Shellcase. If prompted, paste the code into the protected field and tap the send icon. If you hid the task, tap the in-progress row to reopen it. The sign-in window lasts up to five minutes. **Check sign-in** refreshes the default provider through T3. Manage additional accounts and explicitly disabled providers in T3 settings.
+- **Codex** uses the [login helper](../scripts/cortex-login.py) and can sign in with T3 stopped. After first sign-in, refresh providers in T3. Stop and start T3 after Codex writes its model cache to enable direct tools and hosted web search. The optional [Android guidance](agent-notes.md) applies only to Codex.
+- The [Shellcase provider client](../android/src/main/assets/provider.mjs) uses a short-lived session on loopback. Account checks request read access. Sign-in adds permission to manage providers. The app forwards the code to T3's provider flow with terminal echo off. It keeps passwords and authentication tokens out of command arguments. No T3 Connect account is required for local sign-in.
+- The [launcher](../android/src/main/assets/shellcase) puts `codex`, `claude`, `agy` and `node` on the same PATH as T3. The Claude configuration directory is `~/.shellcase/claude-home`. T3 manages the Antigravity ACP profile. Shellcase leaves other T3 instances and provider settings alone.
 
 ### Connecting
 
@@ -40,6 +55,8 @@ All guest programs run under the [same Android app identity](https://github.com/
 
 ### Android source map
 
+The harness marks use the original SVG paths from the [OpenAI Codex header](https://developers.openai.com/codex/), [Claude wordmark](https://claude.com/product/claude-code) and [Google Antigravity favicon](https://antigravity.google/favicon.svg). The Android version uses linear gradients in place of Google’s filtered layers.
+
 The [SVG sources](../android/src/main/svg) define the launcher, notification, tab icons and panel illustrations. The Gradle task `compileVectors` converts them to Android vector drawables with the Android build tools. Edit the SVGs directly. The generated XML lives under `android/build/svg-res`.
 
 The [Android host](../android/src/main/kotlin/dev/shellcase/host) is one Gradle app module. The package boundaries follow the work each part owns.
@@ -48,18 +65,19 @@ The [Android host](../android/src/main/kotlin/dev/shellcase/host) is one Gradle 
 | --- | --- |
 | [runtime](../android/src/main/kotlin/dev/shellcase/host/runtime) | Boot Ubuntu, refresh DNS on network changes, open a terminal process and stage verified tool downloads. This is the only Shellcase package that imports Cortex. |
 | [server](../android/src/main/kotlin/dev/shellcase/host/server/T3Server.kt) | Pin [T3 0.1.16](https://github.com/pingdotgg/t3code/releases/tag/v0.1.16), start the loopback server, probe its local descriptor and define direct pairing and T3 Connect commands. |
+| [harnesses](../android/src/main/kotlin/dev/shellcase/host/harnesses/Harness.kt) | Define harnesses, pinned downloads, the shared Node dependency and account actions. |
 | [harnesses/codex](../android/src/main/kotlin/dev/shellcase/host/harnesses/codex) | Pin [Codex 0.178.0](https://www.npmjs.com/package/@openai/codex/v/0.178.0-linux-arm64), define sign-in commands, detect the model cache and manage the optional agent notes. |
 | [workspace](../android/src/main/kotlin/dev/shellcase/host/workspace/Workspace.kt) | Locate projects and tool homes under `~/.shellcase`. Refresh the managed scripts without overwriting projects or credentials. |
 | [tools](../android/src/main/kotlin/dev/shellcase/host/tools/AndroidAccess.kt) | Check Android grants and open the system permission screens for shared storage and notifications. |
 | [ui](../android/src/main/kotlin/dev/shellcase/host/ui) | Render the Host, Connect and Tools tabs and the task console. |
 
-When you tap the play icon on **Host**, [MainActivity](../android/src/main/kotlin/dev/shellcase/host/MainActivity.kt) sends a job to [HostService](../android/src/main/kotlin/dev/shellcase/host/HostService.kt). The service starts a [foreground notification](https://developer.android.com/develop/background-work/services/fgs/launch) and runs [HostRunner](../android/src/main/kotlin/dev/shellcase/host/HostRunner.kt) on a worker thread. The runner prepares Ubuntu and opens a terminal with the command defined by the T3 integration. The [launcher](../android/src/main/assets/shellcase) sets the physical home and working directory. [host.sh](../android/src/main/assets/host.sh) starts T3 directly or through the [Codex compatibility helper](../scripts/cortex-runtime.py) when Codex is installed. The host manages `~/shellcase`, `~/host.sh`, `~/cortex-login.py` and `~/cortex-runtime.py`. Put personal scripts elsewhere.
+When you tap the play icon on **Host**, [MainActivity](../android/src/main/kotlin/dev/shellcase/host/MainActivity.kt) sends a job to [HostService](../android/src/main/kotlin/dev/shellcase/host/HostService.kt). The service starts a [foreground notification](https://developer.android.com/develop/background-work/services/fgs/launch) and runs [HostRunner](../android/src/main/kotlin/dev/shellcase/host/HostRunner.kt) on a worker thread. The runner prepares Ubuntu and opens a terminal with the command defined by the T3 integration. The [launcher](../android/src/main/assets/shellcase) sets the physical home and working directory. [host.sh](../android/src/main/assets/host.sh) starts T3 directly or through the [Codex compatibility helper](../scripts/cortex-runtime.py) when Codex is installed. The host manages `~/provider.mjs`, `~/shellcase`, `~/host.sh`, `~/cortex-login.py` and `~/cortex-runtime.py`. Put personal scripts elsewhere.
 
-[HostSessions](../android/src/main/kotlin/dev/shellcase/host/HostSessions.kt) allows one server and one compatible task at a time. Both the UI and service check the same rules. Installation and account linking require a stopped server. Direct pairing requires an online server. The app discards the server's pairing banner and expires completed command output from memory after five minutes. T3 and Codex maintain their own private state and logs.
+[HostSessions](../android/src/main/kotlin/dev/shellcase/host/HostSessions.kt) allows one server and one compatible task at a time. Both the UI and service check the same rules. Stop the server to install packages or link a T3 Connect account. Direct pairing and the account controls for Claude Code and Antigravity require an online server. The app discards the server's pairing banner and expires completed command output from memory after five minutes. T3 and the harnesses maintain their own private state and logs.
 
 Closing the activity leaves the service running. A force-stop or reboot requires another explicit start. Reopening the app reads installed files and checks live session state. Clearing app storage or uninstalling erases the private workspace and credentials.
 
-For a new harness, put its distribution, account commands and private state checks alongside Codex in `harnesses/`. Wire the new jobs into the runner, guest scripts and UI, and test the archive layout and sign-in flow. The runtime can install another tool without knowing its package name or version.
+For a new harness, add a `Harness` entry and wire its jobs into the runner, guest scripts and UI. Test its archive layout, launcher and sign-in flow. The runtime can install another tool without knowing its package name or version.
 
 ## What has been tested
 
@@ -69,6 +87,12 @@ A clean Gradle build, JVM tests and Android lint ran on JDK 17. The optional CLI
 ./gradlew :android:assembleDebug :android:testDebugUnitTest :android:lintDebug
 SHELLCASE_TEST_T3="$(command -v t3)" SHELLCASE_TEST_CODEX="$(command -v codex)" python3 -m unittest discover -s tests
 ```
+
+### Multiple harnesses · 18 December 2026
+
+The SM-S908B running Android 16 installed Node.js 22.24.0, Antigravity 1.6.0 and Claude Code 2.1.337. The in-place update preserved the T3 environment ID, the T3 and Codex binaries and all 62 existing workspace files. Google sign-in survived an app update and server restart. A desktop WebSocket over T3 Connect reported Codex and Antigravity ready and authenticated. Some requests to the relay returned HTTP 530 with Cloudflare error 1033 after server restarts.
+
+Claude Code 2.1.345 and 2.1.352 crashed during the version check with Cortex 1.30.6's default settings. The pinned 2.1.337 build reached the browser handoff through T3. Stopping and reopening the flow worked on the phone. The desktop tests exercise the callback with a disposable CLI and a real T3 server. A live Claude subscription and model turns with the new harnesses remain untested.
 
 ### Android package refactor · 18 December 2026
 

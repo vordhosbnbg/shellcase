@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Install Claude Code and Google Antigravity alongside Codex. Manage each harness from its icon on Host, including browser sign-in and account checks through the local T3 server.
+
 - Switch between Host, Connect and Tools from a fixed bottom bar. The new AMOLED theme uses black backgrounds, red controls and vector illustrations.
 - Tap the server address or workspace row to copy the full URL or resolved Android path. Commands, task results and agent notes now open in matching bottom sheets.
 

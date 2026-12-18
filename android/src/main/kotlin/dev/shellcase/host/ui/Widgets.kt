@@ -62,7 +62,7 @@ abstract class Widgets(protected val activity: Activity) {
 
     protected fun icon(id: Int, size: Int, tint: Int = ink) = ImageView(activity).apply {
         setImageResource(id)
-        setColorFilter(tint)
+        if (id != R.drawable.ic_claude && id != R.drawable.ic_antigravity) setColorFilter(tint)
         scaleType = ImageView.ScaleType.FIT_CENTER
         minimumWidth = dp(size)
         minimumHeight = dp(size)

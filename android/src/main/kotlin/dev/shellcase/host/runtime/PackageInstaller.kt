@@ -16,7 +16,8 @@ data class ToolPackage(
     val sha256: String,
     val archiveRoot: String,
     val executable: String,
-    val checkStatus: String = "Checking installation…"
+    val checkStatus: String = "Checking installation…",
+    val archiveExecutable: String = executable
 ) {
     fun installed(workspace: Workspace) = workspace.storage.resolve(name).resolve(executable).isFile
 }
@@ -53,9 +54,15 @@ class PackageInstaller(
         val stage = Files.createTempDirectory(workspace.storage.toPath(), ".install-").toFile()
         try {
             report("Unpacking ${tool.name}…")
-            unpack(archive, stage, cancelled)
+            val extracted = stage.resolve("payload")
+            check(extracted.mkdir()) { "Could not create the extraction directory." }
+            unpack(archive, extracted, cancelled)
             if (cancelled()) return -1
-            val packageDir = stage.resolve(tool.archiveRoot)
+            val packageDir = extracted.resolve(tool.archiveRoot)
+            if (tool.archiveExecutable != tool.executable) {
+                val source = packageDir.resolve(tool.archiveExecutable)
+                check(source.renameTo(packageDir.resolve(tool.executable))) { "Could not prepare ${tool.name}." }
+            }
             check(packageDir.resolve(tool.executable).isFile) { "Missing ${tool.name} executable." }
             report(tool.checkStatus)
             val code = execute(GuestCommand(tool.name, packageDir.canonicalPath))

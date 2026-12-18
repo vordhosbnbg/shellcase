@@ -1,12 +1,17 @@
 package dev.shellcase.host.ui
 
 import android.app.Activity
+import android.content.Intent
+import android.net.Uri
+import android.text.InputType
 import android.text.util.Linkify
 import android.view.View
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import dev.shellcase.host.HostSessions
 import dev.shellcase.host.Job
 import dev.shellcase.host.R
 import dev.shellcase.host.Session
+import dev.shellcase.host.harnesses.Harness
 
 class SessionDialog(activity: Activity, private val sessions: HostSessions) : Sheets(activity) {
     private var seen: Session? = null
@@ -22,11 +27,11 @@ class SessionDialog(activity: Activity, private val sessions: HostSessions) : Sh
 
     fun show(session: Session) {
         seen = session
-        val glyph = when (session.job) {
-            Job.LOGIN, Job.PAIR -> R.drawable.ic_key
+        val provider = Harness.entries.find { session.job == it.login || session.job == it.check || session.job == it.install }
+        val glyph = provider?.logo ?: when (session.job) {
+            Job.PAIR -> R.drawable.ic_key
             Job.LINK, Job.STATUS, Job.LOGOUT -> R.drawable.ic_cloud
-            Job.SETUP, Job.T3, Job.CODEX -> R.drawable.ic_download
-            Job.CHECK -> R.drawable.ic_codex
+            Job.SETUP, Job.T3 -> R.drawable.ic_download
             else -> R.drawable.ic_terminal
         }
         sheet(session.job.title, glyph, secure = true, onDismiss = { refreshConsole = null }) { dialog ->
@@ -37,10 +42,24 @@ class SessionDialog(activity: Activity, private val sessions: HostSessions) : Sh
                 setLinkTextColor(accent)
                 if (session.job == Job.LOGIN || session.job == Job.LINK) autoLinkMask = Linkify.WEB_URLS
             }
-            val log = output(text, minOf(dp(264), resources.displayMetrics.heightPixels / 3))
+            val signingIn = session.job.providerLogin
+            val log = output(text, if (signingIn) WRAP_CONTENT else minOf(dp(264), resources.displayMetrics.heightPixels / 3))
+            var signInUrl: String? = null
+            var needsCode = false
+            val browser = if (signingIn) button("Open browser", R.drawable.ic_external) {
+                signInUrl?.let { url ->
+                    runCatching { activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+                        .onFailure { message("Could not open a browser.") }
+                }
+            } else null
             val prompt = add(row(), 12)
             val input = prompt.add(editor("Reply to prompt", false), weight = 1f)
+            if (signingIn) {
+                input.hint = "Sign-in code"
+                input.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            }
             prompt.add(iconButton(R.drawable.ic_send, "Send", primary = true) {
+                if (signingIn && input.text.isBlank()) return@iconButton
                 session.send(input.text.toString())
                 input.text.clear()
             }, start = 10)
@@ -66,17 +85,30 @@ class SessionDialog(activity: Activity, private val sessions: HostSessions) : Sh
                         state.setImageResource(glyphId)
                         state.setColorFilter(if (glyphId == R.drawable.ic_alert) accent else ink)
                     }
-                    prompt.visibility = if (session.acceptsInput) View.VISIBLE else View.GONE
+                    val output = session.output
                     stop.visibility = if (session.canStop) View.VISIBLE else View.GONE
                     hide.visibility = if (session.done) View.GONE else View.VISIBLE
                     clear.visibility = if (session.done) View.VISIBLE else View.GONE
-                    val output = session.output
                     if (previous != output) {
                         previous = output
-                        log.visibility = if (output.isBlank()) View.GONE else View.VISIBLE
-                        text.text = output.replace(escapes, "").replace("\r", "")
+                        val plain = output.replace(escapes, "").replace("\r", "")
+                        if (signingIn) {
+                            // Wait for a complete line, even when the PTY splits a long OAuth URL.
+                            val line = plain.substringBeforeLast('\n', "").substringAfterLast('\n')
+                            needsCode = line.startsWith("CODE ")
+                            signInUrl = if (needsCode || line.startsWith("BROWSER ")) line.substringAfter(' ') else null
+                            text.text = when {
+                                needsCode -> "Paste the code from your browser below."
+                                signInUrl != null -> "Finish in the browser, then return to Shellcase."
+                                line == "VERIFY" -> "Verifying…"
+                                else -> line
+                            }
+                        } else text.text = plain
+                        log.visibility = if (text.text.isBlank()) View.GONE else View.VISIBLE
                         log.post { log.fullScroll(View.FOCUS_DOWN) }
                     }
+                    prompt.visibility = if (session.acceptsInput && (!signingIn || needsCode)) View.VISIBLE else View.GONE
+                    browser?.visibility = if (session.active && signInUrl != null) View.VISIBLE else View.GONE
                 }
             }
             refreshConsole?.invoke()

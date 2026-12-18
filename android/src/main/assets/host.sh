@@ -3,6 +3,13 @@
 set -eu
 case "$1" in
   t3) exec "$2/t3" --version ;;
+  node) exec "$2/bin/node" --version ;;
+  claude) exec "$2/claude" --version ;;
+  antigravity) exec "$2/agy" --version ;;
+  provider-login|provider-check)
+    if [[ "$1" == provider-login && -t 0 ]]; then stty -echo; fi
+    exec "$SC_DIR/node/bin/node" "$SHELLCASE_HOME/provider.mjs" "$1" "$2" "$3"
+    ;;
   codex)
     "$2/bin/codex" --version
     if ! (command -v python3 && command -v git && python3 -c 'import venv') >/dev/null; then

@@ -1,5 +1,6 @@
 package dev.shellcase.host
 
+import dev.shellcase.host.harnesses.Harness
 import dev.shellcase.host.harnesses.codex.Codex
 import dev.shellcase.host.runtime.CortexRuntime
 import dev.shellcase.host.runtime.GuestCommand
@@ -14,23 +15,36 @@ class HostRunner(private val runtime: CortexRuntime) {
     fun run(session: Session, input: String, started: () -> Unit): String {
         val job = session.job
         val report: (String) -> Unit = { if (!session.cancelled) session.status = it }
-        runtime.prepare(job == Job.SETUP, Codex.scripts, report)
+        runtime.prepare(job == Job.SETUP, Codex.scripts + "provider.mjs", report)
         if (session.cancelled) return "Stopped"
 
-        fun execute(command: GuestCommand): Int {
+        fun execute(command: GuestCommand, checkingPackage: Boolean = false): Int {
             if (session.cancelled) return -1
             if (job == Job.SERVE) report("Starting")
-            else if (job != Job.T3 && job != Job.CODEX) report("Running")
+            else if (!checkingPackage) report("Running")
             return session.run({ runtime.open(command) }, started)
         }
 
         fun install(tool: ToolPackage) =
-            installer.install(tool, report, { session.cancelled }, ::execute)
+            installer.install(tool, report, { session.cancelled }) { execute(it, checkingPackage = true) }
 
         val code = when (job) {
             Job.SETUP -> return "Ubuntu is ready"
             Job.T3 -> install(T3Server.distribution)
-            Job.CODEX -> install(Codex.distribution)
+            Job.CODEX, Job.CLAUDE, Job.ANTIGRAVITY -> {
+                val harness = Harness.entries.single { it.install == job }
+                for (tool in harness.packages(runtime.workspace)) {
+                    if (session.cancelled) break
+                    val result = install(tool)
+                    if (result != 0) return exitStatus(job, result)
+                }
+                0
+            }
+            Job.CLAUDE_LOGIN, Job.ANTIGRAVITY_LOGIN, Job.CLAUDE_CHECK, Job.ANTIGRAVITY_CHECK -> {
+                val harness = Harness.entries.single { it.login == job || it.check == job }
+                val operation = if (job.providerLogin) "provider-login" else "provider-check"
+                execute(GuestCommand(operation, harness.distribution.name, T3Server.PORT.toString()))
+            }
             Job.SERVE -> {
                 T3Server.checkPort()
                 execute(T3Server.serve)
@@ -43,6 +57,10 @@ class HostRunner(private val runtime: CortexRuntime) {
             Job.CHECK -> execute(Codex.checkLogin)
             Job.RUN -> execute(GuestCommand("run", input))
         }
+        return exitStatus(job, code)
+    }
+
+    private fun exitStatus(job: Job, code: Int): String {
         return when {
             code == -6 || code == 134 -> "Process aborted (SIGABRT)"
             code == -11 || code == 139 -> "Process crashed (SIGSEGV)"

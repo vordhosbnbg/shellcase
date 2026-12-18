@@ -13,7 +13,6 @@ import dev.shellcase.host.HostSessions
 import dev.shellcase.host.Job
 import dev.shellcase.host.R
 import dev.shellcase.host.Session
-import dev.shellcase.host.harnesses.codex.Codex
 import dev.shellcase.host.server.T3Server
 import dev.shellcase.host.tools.AndroidAccess
 import dev.shellcase.host.workspace.Workspace
@@ -34,6 +33,7 @@ class HostScreen(
     private val compact = resources.configuration.let { it.screenWidthDp < 360 || it.fontScale > 1.15f }
     private val largeText = resources.configuration.fontScale >= 1.6f
     private val dialogs = HostDialogs(activity, workspace, launch)
+    private val harnesses = HarnessViews(activity, sessions, workspace, launch)
     private val console = SessionDialog(activity, sessions)
     private var lastState: State? = null
     var page = initialPage
@@ -84,6 +84,7 @@ class HostScreen(
 
     fun dismiss() {
         dialogs.dismiss()
+        harnesses.dismiss()
         console.dismiss()
     }
 
@@ -229,20 +230,7 @@ class HostScreen(
                 enabled = false) { start(Job.T3) }
         }
 
-        body.section("HARNESS")
-        if (!Codex.distribution.installed(workspace)) {
-            val info = if (state.running) "Stop T3 to install" else "162 MB + Python, Git and venv"
-            body.item(R.drawable.ic_codex, "Install Codex", info, R.drawable.ic_download,
-                ready && sessions.canStart(Job.CODEX)) { start(Job.CODEX) }
-        } else {
-            body.item(R.drawable.ic_codex, "Codex", Codex.VERSION, R.drawable.ic_check,
-                description = "Codex ${Codex.VERSION} installed")
-            body.item(R.drawable.ic_key, "Sign in with device code", end = R.drawable.ic_arrow,
-                enabled = sessions.canStart(Job.LOGIN)) { start(Job.LOGIN) }
-            body.item(R.drawable.ic_refresh, "Check sign-in", end = R.drawable.ic_arrow,
-                enabled = sessions.canStart(Job.CHECK)) { start(Job.CHECK) }
-            if (!Codex.hasCatalog(workspace)) body.note("After sign-in, refresh providers in T3 and restart the server to enable direct tools and web search.")
-        }
+        harnesses.addTo(body, ready)
     }
 
     private fun connectPage(state: State) {

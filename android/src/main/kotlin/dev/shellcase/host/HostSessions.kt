@@ -4,17 +4,28 @@ import dev.shellcase.host.runtime.GuestProcess
 import dev.shellcase.host.server.T3Server
 
 /** Stable service intent names. Guest commands are selected only by HostRunner. */
-enum class Job(val title: String, val requiresStoppedServer: Boolean = false) {
+enum class Job(
+    val title: String,
+    val requiresStoppedServer: Boolean = false,
+    val requiresOnline: Boolean = false,
+    val providerLogin: Boolean = false
+) {
     SETUP("Set up Ubuntu", true),
     T3("Install T3", true),
     CODEX("Install Codex", true),
+    CLAUDE("Install Claude Code", true),
+    ANTIGRAVITY("Install Antigravity", true),
     SERVE("Start T3", true),
-    PAIR("Direct pairing"),
+    PAIR("Direct pairing", requiresOnline = true),
     LINK("T3 Connect", true),
     STATUS("T3 Connect status"),
     LOGOUT("Disconnect T3 Connect", true),
     LOGIN("Sign in to Codex"),
     CHECK("Codex account"),
+    CLAUDE_LOGIN("Sign in to Claude Code", requiresOnline = true, providerLogin = true),
+    CLAUDE_CHECK("Claude Code account", requiresOnline = true),
+    ANTIGRAVITY_LOGIN("Sign in to Antigravity", requiresOnline = true, providerLogin = true),
+    ANTIGRAVITY_CHECK("Antigravity account", requiresOnline = true),
     RUN("Run command")
 }
 
@@ -28,7 +39,7 @@ class HostSessions {
     val running get() = server?.done == false
 
     fun canStart(job: Job): Boolean = !busy && !(running && job.requiresStoppedServer) &&
-        (job != Job.PAIR || server?.online == true)
+        (!job.requiresOnline || server?.online == true)
 
     fun start(job: Job): Session? {
         if (!canStart(job)) return null
@@ -67,7 +78,7 @@ class Session(val job: Job) {
 
     val canStop get() = !done && !cancelled && !packageTransaction
     val active get() = !cancelled && process != null
-    val acceptsInput get() = active && (job == Job.RUN || job == Job.LINK)
+    val acceptsInput get() = active && (job == Job.RUN || job == Job.LINK || job.providerLogin)
 
     @Synchronized
     fun stop() {

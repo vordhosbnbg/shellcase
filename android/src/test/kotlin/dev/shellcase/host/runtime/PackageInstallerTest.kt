@@ -1,5 +1,7 @@
 package dev.shellcase.host.runtime
 
+import dev.shellcase.host.harnesses.Harness
+import dev.shellcase.host.harnesses.providerNode
 import dev.shellcase.host.harnesses.codex.Codex
 import dev.shellcase.host.server.T3Server
 import dev.shellcase.host.workspace.Workspace
@@ -35,13 +37,13 @@ class PackageInstallerTest {
 
     private fun installer(tool: ToolPackage) = PackageInstaller(workspace, ::connection) { archive, stage, _ ->
         assertArrayEquals(payload, archive.readBytes())
-        val binary = stage.resolve(tool.archiveRoot).resolve(tool.executable)
+        val binary = stage.resolve(tool.archiveRoot).resolve(tool.archiveExecutable)
         binary.parentFile!!.mkdirs()
         binary.writeText("test binary")
     }
 
-    @Test fun stageAndVerifyBothArchiveLayoutsBeforePublishing() {
-        for (distribution in listOf(T3Server.distribution, Codex.distribution)) {
+    @Test fun stageAndVerifyAllArchiveLayoutsBeforePublishing() {
+        for (distribution in listOf(T3Server.distribution, providerNode) + Harness.entries.map { it.distribution }) {
             val tool = distribution.copy(sha256 = digest)
             val exit = installer(tool).install(tool, {}, { false }) { command ->
                 assertFalse(tool.installed(workspace))
@@ -54,7 +56,24 @@ class PackageInstallerTest {
             assertEquals(0, exit)
             assertTrue(tool.installed(workspace))
         }
-        assertEquals(setOf("t3", "codex"), workspace.storage.list()!!.toSet())
+        assertEquals(setOf("t3", "node", "codex", "claude", "antigravity"), workspace.storage.list()!!.toSet())
+    }
+
+    @Test fun installingInEitherOrderSharesNodeAndNeverChangesCodexRequirements() {
+        assertEquals(listOf(Codex.distribution), Harness.CODEX.packages(workspace))
+        for (harness in listOf(Harness.CLAUDE, Harness.ANTIGRAVITY)) {
+            assertEquals(listOf(providerNode, harness.distribution), harness.packages(workspace))
+        }
+        val node = providerNode.copy(sha256 = digest)
+        assertEquals(0, installer(node).install(node, {}, { false }) { 0 })
+        for (harness in listOf(Harness.ANTIGRAVITY, Harness.CLAUDE)) {
+            val tool = harness.packages(workspace).single().copy(sha256 = digest)
+            assertEquals(1, installer(tool).install(tool, {}, { false }) { 1 })
+            assertEquals(listOf(harness.distribution), harness.packages(workspace))
+            assertEquals(0, installer(tool).install(tool, {}, { false }) { 0 })
+            assertTrue(harness.packages(workspace).isEmpty())
+        }
+        assertEquals(listOf(Codex.distribution), Harness.CODEX.packages(workspace))
     }
 
     @Test fun rejectUnexpectedContentBeforeUnpacking() {
