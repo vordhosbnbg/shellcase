@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
+  <defs>
+    <radialGradient id="glow" gradientUnits="userSpaceOnUse" cx="12" cy="12" r="12">
+      <stop offset="0" stop-color="#4ADE8B" stop-opacity="0.55"/>
+      <stop offset="0.33" stop-color="#4ADE8B" stop-opacity="0.35"/>
+      <stop offset="0.6" stop-color="#4ADE8B" stop-opacity="0.12"/>
+      <stop offset="1" stop-color="#4ADE8B" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <circle cx="12" cy="12" r="12" fill="url(#glow)"/>
+  <circle cx="12" cy="12" r="4" fill="#65E6A1"/>
+</svg>

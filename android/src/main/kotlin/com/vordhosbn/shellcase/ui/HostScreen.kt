@@ -3,6 +3,7 @@ package com.vordhosbn.shellcase.ui
 import android.app.Activity
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.InsetDrawable
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -32,6 +33,7 @@ class HostScreen(
     private val dot = View(activity)
     private val compact = resources.configuration.let { it.screenWidthDp < 360 || it.fontScale > 1.15f }
     private val largeText = resources.configuration.fontScale >= 1.6f
+    private val dotDiameter = dp(if (largeText) 13 else 8)
     private val dialogs = HostDialogs(activity, workspace, launch)
     private val harnesses = HarnessViews(activity, sessions, workspace, launch)
     private val console = SessionDialog(activity, sessions)
@@ -57,10 +59,15 @@ class HostScreen(
         }
         root.add(row()).apply {
             setPadding(dp(20), dp(18), dp(20), dp(22))
+            clipToPadding = false
             addView(icon(R.drawable.ic_mark, 34, accent), dp(34), dp(25))
             add(label("Shellcase", 24, ink, true), weight = 1f, start = 9)
-            val diameter = dp(if (largeText) 13 else 8)
-            addView(dot, diameter, diameter)
+            // The halo extends one dot diameter into the existing space on each side.
+            val size = 3 * dotDiameter
+            addView(dot, LinearLayout.LayoutParams(size, size).apply {
+                marginStart = -dotDiameter
+                marginEnd = -dotDiameter
+            })
             if (!largeText) add(status, start = 8)
         }
         root.add(scroll, weight = 1f)
@@ -114,7 +121,8 @@ class HostScreen(
         status.text = if (state.running) state.status else "Offline"
         status.setTextColor(if (state.online) ink else muted)
         if (largeText) dot.contentDescription = status.text
-        dot.background = if (state.online) shape(accent, 8) else shape(Color.BLACK, 8, muted)
+        dot.background = if (state.online) activity.getDrawable(R.drawable.ic_online)
+            else InsetDrawable(shape(Color.BLACK, 8, muted), dotDiameter)
         body.removeAllViews()
         state.task?.let { task ->
             body.item(if (state.busy) R.drawable.ic_terminal else R.drawable.ic_history,
