@@ -8,6 +8,11 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/vordhosbnbg/shellcase/actions/workflows/release.yml?query=branch%3Amain+event%3Apush"><img alt="Android CI" src="https://github.com/vordhosbnbg/shellcase/actions/workflows/release.yml/badge.svg?branch=main&amp;event=push"></a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/vordhosbnbg/shellcase/releases/latest"><strong>Download</strong></a> ·
   <a href="#get-started">Get started</a> ·
   <a href="#build-from-source">Build</a> ·
   <a href="docs/android-host.md">Android guide</a> ·
@@ -26,7 +31,7 @@ Shellcase uses [Cortex](https://github.com/ssfuisu/cortex) to run a [T3 Code](ht
 
 **ARM64 · Android 10+ · No root required**
 
-[Build the prototype](#build-from-source) for the interface shown above. The [v0.1.0 test APK](docs/releases.md#identifying-and-installing-builds) supports Codex only.
+Install the signed ARM64 APK from the [latest release](https://github.com/vordhosbnbg/shellcase/releases/latest). If you're switching from a [test or development build](docs/releases.md#identifying-and-installing-builds), copy your projects before removing the old app. Each installation has its own private storage.
 
 1. On **Host**, set up Ubuntu, then install T3 and a coding agent.
 2. For desktop access, choose **Connect → Link account** before starting T3. [T3 Connect](docs/android-host.md#connecting) is experimental.

@@ -1,16 +1,26 @@
-name: Shellcase test APK
+name: Android CI
 
 on:
   push:
-    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
-  test-apk:
+  build:
+    name: Test, lint and build ARM64 APKs
+    if: github.event.deleted != true
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    outputs:
+      unsigned_sha256: ${{ steps.candidate.outputs.sha256 }}
+      tag_id: ${{ steps.tag.outputs.tag_id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -18,8 +28,13 @@ jobs:
           submodules: recursive
           persist-credentials: false
 
-      - name: Verify the release tag
-        run: ./scripts/release check "$GITHUB_REF_NAME"
+      - name: Validate the annotated version tag
+        id: tag
+        if: github.event_name == 'push' && github.ref_type == 'tag' && startsWith(github.ref_name, 'v')
+        run: |
+          ./scripts/release check "$GITHUB_REF_NAME"
+          tag_id=$(git rev-parse "refs/tags/$GITHUB_REF_NAME")
+          echo "tag_id=$tag_id" >> "$GITHUB_OUTPUT"
 
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
@@ -31,28 +46,114 @@ jobs:
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install \
             "platforms;android-35" "build-tools;34.0.0" "cmake;3.22.1" "ndk;30.0.16248370"
 
-      - name: Run tests, lint and build the ARM64 test APK
+      - name: Run tests and lint, then build both variants
+        id: packages
         run: |
           python3 -B -m unittest discover -s tests
-          ./gradlew --no-daemon -PshellcaseCi=true :android:testDebugUnitTest :android:lintDebug :android:assembleDebug
+          ./gradlew --no-daemon -PshellcaseCi=true :android:testDebugUnitTest :android:lintDebug \
+            :android:assembleDebug :android:assembleRelease
+          python3 -B scripts/apk.py ci
 
-      - name: Verify the APK and generate a checksum
+      - name: Exercise signing with a disposable key
+        if: github.event_name == 'workflow_dispatch' || steps.tag.outputs.tag_id != ''
+        run: python3 -B scripts/apk.py rehearse
+
+      - name: Preview the changelog without creating a tag
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          TEST_DIR: ${{ steps.packages.outputs.test_dir }}
         run: |
-          tools="$ANDROID_HOME/build-tools/34.0.0"
-          apk=android/build/outputs/apk/debug/android-debug.apk
-          "$tools/apksigner" verify "$apk"
-          package=$("$tools/aapt" dump badging "$apk" | sed -n '1p')
-          code=$(sed -n 's/^versionCode=//p' version.properties)
-          name="${GITHUB_REF_NAME#v}+g$(git rev-parse --short=7 HEAD)"
-          echo "$package"
-          [[ "$package" == "package: name='com.vordhosbn.shellcase.ci' versionCode='$code' versionName='$name' "* ]]
-          mkdir -p build/artifacts
-          cp "$apk" "build/artifacts/shellcase-$GITHUB_REF_NAME-arm64-test.apk"
-          cd build/artifacts
-          sha256sum *.apk > SHA256SUMS
+          ./scripts/release notes --preview | tee "$TEST_DIR/PREVIEW.md" >> "$GITHUB_STEP_SUMMARY"
 
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - name: Save the installable CI build
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: shellcase-${{ github.ref_name }}-arm64-test
-          path: build/artifacts/
+          name: shellcase-${{ github.sha }}-arm64-test
+          path: ${{ steps.packages.outputs.test_dir }}
+          compression-level: 0
           if-no-files-found: error
+
+      - name: Check publication setting and identify the verified release candidate
+        id: candidate
+        if: steps.tag.outputs.tag_id != ''
+        env:
+          ENABLED: ${{ vars.SHELLCASE_RELEASES_ENABLED }}
+        run: |
+          if [[ "$ENABLED" != true ]]; then
+            echo "Production publishing is disabled. Only the test APK is available." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          ./scripts/release notes >> "$GITHUB_STEP_SUMMARY"
+          digest=$(sha256sum android/build/outputs/apk/release/android-release-unsigned.apk | cut -d' ' -f1)
+          echo "sha256=$digest" >> "$GITHUB_OUTPUT"
+
+      - name: Pass the unsigned APK to the release job
+        if: steps.candidate.outputs.sha256 != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unsigned-arm64
+          path: android/build/outputs/apk/release/android-release-unsigned.apk
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+
+  publish:
+    name: Sign, verify and publish
+    needs: build
+    if: >-
+      github.event_name == 'push' && github.ref_type == 'tag' &&
+      startsWith(github.ref_name, 'v') && vars.SHELLCASE_RELEASES_ENABLED == 'true' &&
+      needs.build.outputs.unsigned_sha256 != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: android-release
+    permissions:
+      contents: write
+    concurrency:
+      group: shellcase-release-${{ github.ref }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Require the same annotated tag as the build job
+        env:
+          EXPECTED_TAG: ${{ needs.build.outputs.tag_id }}
+        run: |
+          ./scripts/release check "$GITHUB_REF_NAME"
+          tag_id=$(git rev-parse "refs/tags/$GITHUB_REF_NAME")
+          test "$tag_id" = "$EXPECTED_TAG"
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Android signing tools
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "build-tools;34.0.0"
+
+      - uses: actions/download-artifact@70fc10c6e5e1ce46ad2ea6f2b72d43f7d47b13c3 # v8.0.0
+        with:
+          name: unsigned-arm64
+          path: android/build/outputs/apk/release
+
+      - name: Verify the build job's APK
+        env:
+          EXPECTED: ${{ needs.build.outputs.unsigned_sha256 }}
+        run: |
+          echo "$EXPECTED  android/build/outputs/apk/release/android-release-unsigned.apk" | sha256sum --check -
+
+      - name: Sign and check the production certificate
+        env:
+          SHELLCASE_KEYSTORE_BASE64: ${{ secrets.SHELLCASE_KEYSTORE_BASE64 }}
+          SHELLCASE_KEYSTORE_PASSWORD: ${{ secrets.SHELLCASE_KEYSTORE_PASSWORD }}
+          SHELLCASE_CERT_SHA256: ${{ vars.SHELLCASE_CERT_SHA256 }}
+        run: python3 -B scripts/apk.py sign
+
+      - name: Verify draft assets and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B scripts/publish.py

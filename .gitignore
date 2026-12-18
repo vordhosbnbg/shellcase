@@ -6,3 +6,7 @@ local.properties
 **/.cxx/
 **/__pycache__/
 *.iml
+*.jks
+*.keystore
+*.p12
+*.pfx

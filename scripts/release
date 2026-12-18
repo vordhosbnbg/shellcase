@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prepare a local Shellcase release or verify a checked-out release tag."""
+"""Prepare, verify and describe Shellcase releases."""
 import argparse
 from datetime import date
 import os
@@ -47,6 +47,28 @@ def split_log(text, version):
         raise ValueError(f"Expected ## Unreleased followed by ## {version} - YYYY-MM-DD in {LOG}")
     date.fromisoformat(history.splitlines()[0].removeprefix(version + " - "))
     return start + header, notes.strip(), "## " + history
+
+
+def release_notes(preview):
+    name, _ = read_version(VERSION.read_text())
+    _, pending, history = split_log(LOG.read_text(), name)
+    if pending and not preview:
+        raise ValueError("Tagged releases must have an empty Unreleased section")
+    notes = pending or history.partition("\n")[2].partition("\n## ")[0].strip()
+    if not notes:
+        raise ValueError(f"No release notes for v{name}")
+    head = git("rev-parse", "HEAD")
+    tag = "v" + name
+    if preview:
+        print(f"**Rehearsal at `{head[:7]}` · No release published**\n")
+    print(notes)
+    # A branch with pending changes still carries the previous release version.
+    versions = [v for v in release_versions() if v != name or pending]
+    if versions:
+        previous = "v" + versions[-1]
+        target = head if preview else tag
+        url = f"https://github.com/vordhosbnbg/shellcase/compare/{previous}...{target}"
+        print(f"\n[Changes since {previous}]({url})")
 
 
 def verify(tag):
@@ -109,7 +131,7 @@ def prepare(bump, dry_run):
         for path, content in updated.items():
             path.write_text(content)
         subprocess.run([sys.executable, "-B", "-m", "unittest", "discover", "-s", "tests"], check=True)
-        subprocess.run(["./gradlew", ":android:assembleDebug", ":android:testDebugUnitTest",
+        subprocess.run(["./gradlew", ":android:assembleDebug", ":android:assembleRelease", ":android:testDebugUnitTest",
                         ":android:lintDebug"], check=True)
         if git("rev-parse", "HEAD") != head or any(p.read_text() != s for p, s in updated.items()):
             raise ValueError("Release inputs changed during validation")
@@ -132,8 +154,13 @@ def main():
     for bump in BUMPS:
         commands.add_parser(bump).add_argument("--dry-run", action="store_true", help="preview without writing or testing")
     commands.add_parser("check", help="verify the release at HEAD").add_argument("tag")
+    notes = commands.add_parser("notes", help="render the release changelog and comparison link")
+    notes.add_argument("--preview", action="store_true", help="allow pending changes in a rehearsal")
     args = parser.parse_args()
     os.chdir(ROOT)
+    if args.command == "notes":
+        release_notes(args.preview)
+        return
     if git("status", "--porcelain", "--ignore-submodules=none", "--untracked-files=normal"):
         raise ValueError("Start with a clean working tree, including submodules and untracked files")
     if args.command == "check":
