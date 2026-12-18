@@ -37,9 +37,27 @@ All guest programs run under the [same Android app identity](https://github.com/
 
 - [Gradle](../android/build.gradle) compiles the runtime, PTY, document path helper and native libraries from [Cortex 1.30.6](https://github.com/ssfuisu/cortex/tree/v1.30.6), pinned at `2ae595df6673f60d31b33f30ea951b9f59f69d8b`. Keeping the original Java packages preserves JNI lookup. Upstream's terminal activity, updater and tab lifecycle stay outside the APK. No upstream patch is required.
 - The [Cortex release](https://github.com/ssfuisu/cortex/releases/tag/v1.30.6) supplies generated Ubuntu, hook and package assets absent from Git. Gradle checks the pinned SHA-256 before extraction and includes Cortex's license. To build offline after Gradle dependencies are cached, retain `build/downloads/cortex.apk`. Update the gitlink, archive URL, digest and regression tests together. Before public distribution, audit the Ubuntu package sources, notices and redistribution terms.
-- [CortexHost](../android/src/main/kotlin/dev/shellcase/host/CortexHost.kt) bootstraps the filesystem, verifies and unpacks [T3 0.1.16](https://github.com/pingdotgg/t3code/releases/tag/v0.1.16) and [Codex 0.178.0](https://www.npmjs.com/package/@openai/codex/v/0.178.0-linux-arm64), and opens PTYs. [The launcher](../android/src/main/assets/shellcase) sets a single resolved home. The host manages `~/shellcase`, `~/host.sh`, `~/cortex-login.py` and `~/cortex-runtime.py`. Put personal scripts elsewhere.
-- [HostService](../android/src/main/kotlin/dev/shellcase/host/HostService.kt) owns one server and one short-running task at a time. A user action starts the [foreground service](https://developer.android.com/develop/background-work/services/fgs/launch). Server status comes from the environment endpoint. The app keeps command output in memory and expires completed results after five minutes. It discards the server's pairing banner. T3 and Codex maintain their own private state and logs.
-- The service allows work to continue when the activity closes. A force-stop or reboot requires another explicit start. Reopening the app reads installed files. It never trusts a saved “running” flag. Clearing app storage or uninstalling erases the private workspace and credentials.
+
+### Android source map
+
+The [Android host](../android/src/main/kotlin/dev/shellcase/host) is one Gradle app module. The package boundaries follow the work each part owns.
+
+| Package | Responsibility |
+| --- | --- |
+| [runtime](../android/src/main/kotlin/dev/shellcase/host/runtime) | Boot Ubuntu, refresh DNS on network changes, open a terminal process and stage verified tool downloads. This is the only Shellcase package that imports Cortex. |
+| [server](../android/src/main/kotlin/dev/shellcase/host/server/T3Server.kt) | Pin [T3 0.1.16](https://github.com/pingdotgg/t3code/releases/tag/v0.1.16), start the loopback server, probe its local descriptor and define direct pairing and T3 Connect commands. |
+| [harnesses/codex](../android/src/main/kotlin/dev/shellcase/host/harnesses/codex) | Pin [Codex 0.178.0](https://www.npmjs.com/package/@openai/codex/v/0.178.0-linux-arm64), define sign-in commands, detect the model cache and manage the optional agent notes. |
+| [workspace](../android/src/main/kotlin/dev/shellcase/host/workspace/Workspace.kt) | Locate projects and tool homes under `~/.shellcase`. Refresh the managed scripts without overwriting projects or credentials. |
+| [tools](../android/src/main/kotlin/dev/shellcase/host/tools/AndroidAccess.kt) | Check Android grants and open the system permission screens for shared storage and notifications. |
+| [ui](../android/src/main/kotlin/dev/shellcase/host/ui) | Render the Host, Connect and Tools tabs and the task console. |
+
+When you tap **Start server**, [MainActivity](../android/src/main/kotlin/dev/shellcase/host/MainActivity.kt) sends a job to [HostService](../android/src/main/kotlin/dev/shellcase/host/HostService.kt). The service starts a [foreground notification](https://developer.android.com/develop/background-work/services/fgs/launch) and runs [HostRunner](../android/src/main/kotlin/dev/shellcase/host/HostRunner.kt) on a worker thread. The runner prepares Ubuntu and opens a terminal with the command defined by the T3 integration. The [launcher](../android/src/main/assets/shellcase) sets the physical home and working directory. [host.sh](../android/src/main/assets/host.sh) starts T3 directly or through the [Codex compatibility helper](../scripts/cortex-runtime.py) when Codex is installed. The host manages `~/shellcase`, `~/host.sh`, `~/cortex-login.py` and `~/cortex-runtime.py`. Put personal scripts elsewhere.
+
+[HostSessions](../android/src/main/kotlin/dev/shellcase/host/HostSessions.kt) allows one server and one compatible task at a time. Both the UI and service check the same rules. Installation and account linking require a stopped server. Direct pairing requires an online server. The app discards the server's pairing banner and expires completed command output from memory after five minutes. T3 and Codex maintain their own private state and logs.
+
+Closing the activity leaves the service running. A force-stop or reboot requires another explicit start. Reopening the app reads installed files and checks live session state. Clearing app storage or uninstalling erases the private workspace and credentials.
+
+For a new harness, put its distribution, account commands and private state checks alongside Codex in `harnesses/`. Wire the new jobs into the runner, guest scripts and UI, and test the archive layout and sign-in flow. The runtime can install another tool without knowing its package name or version.
 
 ## What has been tested
 
@@ -49,6 +67,16 @@ A clean Gradle build, JVM tests and Android lint ran on JDK 17. The optional CLI
 ./gradlew :android:assembleDebug :android:testDebugUnitTest :android:lintDebug
 SHELLCASE_TEST_T3="$(command -v t3)" SHELLCASE_TEST_CODEX="$(command -v codex)" python3 -m unittest discover -s tests
 ```
+
+### Android package refactor · 18 December 2026
+
+The JVM tests cover session conflicts, cancellation during launch, protection of package transactions, expiry of old results and preservation of user files. Installer tests use local fixtures for both archive layouts and check that failed verification, extraction or execution leaves no partial installation.
+
+An Android 15 emulator ran the original and refactored builds with the same single-CPU setting described under [Emulator checks](#emulator-checks). An in-place upgrade preserved a file in the private workspace and the T3 environment ID. The updated app generated a direct pairing link, ran the sample Bash command, added and removed the optional agent notes, served requests in the background and stopped on request. With the old T3 binary set aside, a new installation produced a byte-identical executable and served the same environment ID.
+
+The SM-S908B running Android 16 received the refactored APK in place. The installed APK matched the local build. The environment ID, Shellcase label, both CLI binaries, notification and shared storage grants, and checksums of all 62 existing workspace files survived the update. The command lab ran on ARM64 and created, edited, read and removed temporary files in the private workspace and Downloads.
+
+The phone reported a reachable T3 Connect route with four tunnel connections. From the desktop, a read-only WebSocket session over T3 Connect reported Codex ready and authenticated with nine models. The public descriptor matched the phone's environment ID and returned HTTP 200 while the app was in the background. Two separate probes using Python's default `urllib.request` client received Cloudflare HTTP 403 (1010). Python's `http.client` and Node's HTTPS client succeeded. This upgrade check did not run a model turn. The earlier live trials below used the previous build.
 
 ### Physical phone · 18 December 2026
 

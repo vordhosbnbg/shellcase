@@ -25,6 +25,8 @@ The APK is at `android/build/outputs/apk/debug/android-debug.apk`. On first buil
 
 The phone hosts the workspace and runs commands without a PC or virtual machine. Using OpenAI-hosted models still requires an internet connection.
 
+The [Android source map](docs/android-host.md#android-source-map) shows where each part lives and follows a server start from the UI into Ubuntu.
+
 ## First milestone for the standalone app
 
 Verify both workflows on an ARM64 Android phone.
