@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="180" height="83" viewBox="0 0 360 166">
+  <path d="M271 19q0-6 6-4l88 31q6 2 6 8v62q0 7-6 5l-88-31q-6-2-6-8Z" fill="#0D0D0E" stroke="#821B20" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M271 31l100 35" fill="none" stroke="#821B20" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M277.45 25.0a1.55 1.55 0 1 0 3.1 0a1.55 1.55 0 1 0 -3.1 0ZM284.45 27.5a1.55 1.55 0 1 0 3.1 0a1.55 1.55 0 1 0 -3.1 0ZM291.45 30.0a1.55 1.55 0 1 0 3.1 0a1.55 1.55 0 1 0 -3.1 0Z" fill="#821B20"/>
+  <path d="M248 38q0-6 6-4l88 31q6 2 6 8v62q0 7-6 5l-88-31q-6-2-6-8Z" fill="#0D0D0E" stroke="#B32024" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M248 50l100 35" fill="none" stroke="#B32024" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M254.45 44.0a1.55 1.55 0 1 0 3.1 0a1.55 1.55 0 1 0 -3.1 0ZM261.45 46.5a1.55 1.55 0 1 0 3.1 0a1.55 1.55 0 1 0 -3.1 0ZM268.45 49.0a1.55 1.55 0 1 0 3.1 0a1.55 1.55 0 1 0 -3.1 0Z" fill="#B32024"/>
+  <path d="M225 57q0-6 6-4l88 31q6 2 6 8v62q0 7-6 5l-88-31q-6-2-6-8Z" fill="#0D0D0E" stroke="#E72F35" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M225 69l100 35" fill="none" stroke="#E72F35" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M231.45 63.0a1.55 1.55 0 1 0 3.1 0a1.55 1.55 0 1 0 -3.1 0ZM238.45 65.5a1.55 1.55 0 1 0 3.1 0a1.55 1.55 0 1 0 -3.1 0ZM245.45 68.0a1.55 1.55 0 1 0 3.1 0a1.55 1.55 0 1 0 -3.1 0Z" fill="#E72F35"/>
+  <path d="M202 76q0-6 6-4l88 31q6 2 6 8v62q0 7-6 5l-88-31q-6-2-6-8Z" fill="#0D0D0E" stroke="#FF3941" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M202 88l100 35" fill="none" stroke="#FF3941" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M208.45 82.0a1.55 1.55 0 1 0 3.1 0a1.55 1.55 0 1 0 -3.1 0ZM215.45 84.5a1.55 1.55 0 1 0 3.1 0a1.55 1.55 0 1 0 -3.1 0ZM222.45 87.0a1.55 1.55 0 1 0 3.1 0a1.55 1.55 0 1 0 -3.1 0Z" fill="#FF3941"/>
+  <path d="M215 104l9 9-9 3M231 122l9 3" fill="none" stroke="#FF3941" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

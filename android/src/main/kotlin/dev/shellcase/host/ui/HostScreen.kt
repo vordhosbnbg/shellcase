@@ -1,9 +1,12 @@
 package dev.shellcase.host.ui
 
 import android.app.Activity
-import android.app.AlertDialog
+import android.graphics.Color
 import android.graphics.Typeface
+import android.util.TypedValue
 import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.widget.*
 import dev.shellcase.host.BuildConfig
 import dev.shellcase.host.HostSessions
@@ -26,189 +29,270 @@ class HostScreen(
     private val body = column()
     private val tabs = row()
     private val scroll = ScrollView(activity)
-    private val badge = label("", 13, mint, true)
+    private val status = label("", 14)
+    private val dot = View(activity)
+    private val compact = resources.configuration.let { it.screenWidthDp < 360 || it.fontScale > 1.15f }
+    private val largeText = resources.configuration.fontScale >= 1.6f
+    private val dialogs = HostDialogs(activity, workspace, launch)
     private val console = SessionDialog(activity, sessions)
     private var lastState: State? = null
     var page = initialPage
         private set
 
     private data class State(
-        val page: Int, val status: String?, val running: Boolean,
+        val page: Int, val status: String?, val running: Boolean, val online: Boolean,
         val task: Session?, val busy: Boolean, val filesAllowed: Boolean
     )
 
+    val root = column()
+
+    init {
+        root.setBackgroundColor(Color.BLACK)
+        root.setOnApplyWindowInsetsListener { v, insets ->
+            val gutter = dp(maxOf(0, (resources.configuration.screenWidthDp - 580) / 2))
+            @Suppress("DEPRECATION")
+            v.setPadding(insets.systemWindowInsetLeft + gutter, insets.systemWindowInsetTop,
+                insets.systemWindowInsetRight + gutter, insets.systemWindowInsetBottom)
+            insets
+        }
+        root.add(row()).apply {
+            setPadding(dp(20), dp(18), dp(20), dp(22))
+            addView(icon(R.drawable.ic_mark, 34, accent), dp(34), dp(25))
+            add(label("Shellcase", 24, ink, true), weight = 1f, start = 9)
+            val diameter = dp(if (largeText) 13 else 8)
+            addView(dot, diameter, diameter)
+            if (!largeText) add(status, start = 8)
+        }
+        root.add(scroll, weight = 1f)
+        scroll.isVerticalScrollBarEnabled = false
+        body.setPadding(dp(16), dp(2), dp(16), dp(24))
+        scroll.addView(body)
+        root.divider()
+        root.add(tabs)
+    }
+
     fun refresh(force: Boolean = false) {
-        val state = State(page, sessions.server?.status, sessions.running, sessions.task,
-            sessions.busy, AndroidAccess.sharedFilesAllowed)
+        val state = State(page, sessions.server?.status, sessions.running, sessions.server?.online == true,
+            sessions.task, sessions.busy, AndroidAccess.sharedFilesAllowed)
         if (force || state != lastState) {
+            if (state.page != lastState?.page) renderNavigation()
             lastState = state
             render(state)
         }
         console.refresh()
     }
 
-    fun dismiss() = console.dismiss()
+    fun dismiss() {
+        dialogs.dismiss()
+        console.dismiss()
+    }
 
-    private fun start(job: Job, input: String = "") = launch(job, input)
+    private fun start(job: Job) = launch(job, "")
 
-    val root = column()
-
-    init {
-        root.setBackgroundColor(night)
-        root.setOnApplyWindowInsetsListener { v, insets ->
-            @Suppress("DEPRECATION")
-            v.setPadding(insets.systemWindowInsetLeft, insets.systemWindowInsetTop,
-                insets.systemWindowInsetRight, insets.systemWindowInsetBottom)
-            insets
+    private fun renderNavigation() {
+        tabs.removeAllViews()
+        listOf("Host" to R.drawable.ic_server, "Connect" to R.drawable.ic_link,
+            "Tools" to R.drawable.ic_terminal).forEachIndexed { index, (text, glyph) ->
+            val color = if (index == page) accent else muted
+            tabs.add(column(), weight = 1f).apply {
+                gravity = Gravity.CENTER
+                setPadding(0, dp(12), 0, dp(10))
+                addView(icon(glyph, 24, color), dp(24), dp(24))
+                add(label(text, 12, color), 5).gravity = Gravity.CENTER
+                isSelected = index == page
+                control(text) {
+                    page = index
+                    refresh()
+                    scroll.scrollTo(0, 0)
+                }
+            }
         }
-        val header = root.add(row())
-        header.setPadding(dp(20), dp(22), dp(20), dp(20))
-        header.addView(ImageView(activity).apply { setImageResource(R.drawable.ic_shellcase) }, dp(36), dp(36))
-        header.add(label("Shellcase", 24, ink, true), weight = 1f).setPadding(dp(10), 0, 0, 0)
-        header.add(badge)
-        badge.setPadding(dp(12), dp(6), dp(12), dp(6))
-        root.add(tabs)
-        tabs.setPadding(dp(20), 0, dp(20), dp(4))
-        root.add(scroll, weight = 1f)
-        body.setPadding(dp(18), 0, dp(18), dp(28))
-        scroll.addView(body)
     }
 
     private fun render(state: State) {
-        val server = sessions.server
-        badge.text = if (state.running) state.status else "Offline"
-        badge.background = shape(if (server?.online == true) accent else panel, 24)
-        badge.setTextColor(if (server?.online == true) mint else muted)
-        tabs.removeAllViews()
-        listOf("Host", "Connect", "Tools").forEachIndexed { index, text ->
-            val selected = page == index
-            tabs.add(label(text, 15, if (selected) mint else muted, selected), weight = 1f).apply {
-                gravity = Gravity.CENTER
-                minHeight = dp(48)
-                if (selected) background = shape(accent, 13)
-                isSelected = selected
-                setOnClickListener { page = index; refresh(); scroll.scrollTo(0, 0) }
-            }
-        }
+        status.text = if (state.running) state.status else "Offline"
+        status.setTextColor(if (state.online) ink else muted)
+        if (largeText) dot.contentDescription = status.text
+        dot.background = if (state.online) shape(accent, 8) else shape(Color.BLACK, 8, muted)
         body.removeAllViews()
-        sessions.task?.let {
-            body.action(if (it.done) "Last result  ·  ${it.job.title}" else "In progress  ·  ${it.job.title}") {
-                console.show(it)
+        state.task?.let { task ->
+            body.item(if (state.busy) R.drawable.ic_terminal else R.drawable.ic_history,
+                task.job.title, if (state.busy) "In progress" else "Last result", R.drawable.ic_arrow) {
+                console.show(task)
             }
+            body.add(View(activity), 14)
         }
         when (page) {
-            0 -> hostPage(ubuntuReady())
-            1 -> connectPage(server)
-            2 -> toolsPage(ubuntuReady(), state.filesAllowed)
+            0 -> hostPage(state)
+            1 -> connectPage(state)
+            2 -> toolsPage(state)
         }
     }
 
-    private fun hostPage(ready: Boolean) {
+    private fun feature(art: Int, content: LinearLayout.() -> Unit): LinearLayout {
+        val box = body.add(column())
+        box.background = shape(panel, 16, stroke)
+        box.clipToOutline = true
+        val frame = box.add(FrameLayout(activity))
+        frame.setPadding(dp(1), dp(1), dp(1), 0)
+        frame.addView(ImageView(activity).apply {
+            setImageResource(art)
+            scaleType = ImageView.ScaleType.FIT_XY
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            alpha = when {
+                largeText -> 0.20f
+                compact -> 0.48f
+                else -> 1f
+            }
+        }, MATCH_PARENT, MATCH_PARENT)
+        frame.addView(column().apply {
+            minimumHeight = dp(166)
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(18), dp(18), dp(14), dp(18))
+            content()
+        })
+        return box
+    }
+
+    private fun LinearLayout.featureTitle(title: String, subtitle: String) {
+        add(label(title, 26, ink, true))
+        add(label(subtitle, 15, muted), 6)
+    }
+
+    private fun LinearLayout.copyBar(display: String, name: String, value: String, singleLine: Boolean = false) {
+        divider()
+        add(row()).apply {
+            minimumHeight = dp(50)
+            setPadding(dp(18), dp(8), dp(16), dp(8))
+            add(label(display, if (compact) 14 else 15), weight = 1f).apply {
+                typeface = Typeface.MONOSPACE
+                if (singleLine) {
+                    maxLines = 1
+                    setAutoSizeTextTypeUniformWithConfiguration(11, 15, 1, TypedValue.COMPLEX_UNIT_SP)
+                }
+            }
+            add(icon(R.drawable.ic_copy, 21), start = 8)
+            control("Copy $name, $value") { copy(name, value) }
+            tooltipText = "Copy $name"
+        }
+    }
+
+    private fun LinearLayout.address() = copyBar(T3Server.ADDRESS.removePrefix("http://"),
+        "server address", T3Server.ADDRESS, singleLine = true)
+
+    private fun hostPage(state: State) {
+        val ready = ubuntuReady()
+        val installed = T3Server.distribution.installed(workspace)
         val server = sessions.server
-        body.card("Phone environment", if (ready) "Ready" else "ARM64") {
-            if (!ready) {
-                note("Unpack Cortex’s Ubuntu runtime in private storage. Your existing Cortex installation stays separate.")
-                action("Set up Ubuntu", sessions.canStart(Job.SETUP), true) { start(Job.SETUP) }
-            } else {
-                note("Ubuntu runs locally with Cortex 1.30.6. Your workspace stays on this phone.")
-                add(label(workspace.projects.canonicalPath, 13, mint), 10).apply {
-                    typeface = Typeface.MONOSPACE
-                    setTextIsSelectable(true)
+        val feature = feature(R.drawable.art_wave) {
+            when {
+                !ready -> {
+                    featureTitle("Set up Ubuntu", "Private runtime · ARM64")
+                    button("Set up", R.drawable.ic_download, sessions.canStart(Job.SETUP),
+                        compact = true, description = "Set up Ubuntu") { start(Job.SETUP) }
+                }
+                !installed -> {
+                    featureTitle("Install T3", "Linux ARM64 · 183 MB")
+                    button("Install T3", R.drawable.ic_download, sessions.canStart(Job.T3),
+                        compact = true) { start(Job.T3) }
+                }
+                else -> {
+                    add(label("T3 SERVER", 12)).letterSpacing = 0.17f
+                    val title = when {
+                        state.online -> "Running"
+                        !state.running -> "Stopped"
+                        else -> state.status ?: "Starting"
+                    }
+                    add(label(title, 32, ink, true), 6)
+                    val action = if (state.running) {
+                        iconButton(R.drawable.ic_stop, "Stop server", true, server?.canStop == true) { server?.stop() }
+                    } else {
+                        iconButton(R.drawable.ic_start, "Start server", true, sessions.canStart(Job.SERVE)) { start(Job.SERVE) }
+                    }
+                    add(action, top = 17, width = dp(48))
                 }
             }
         }
-        body.card("T3 server", T3Server.VERSION) {
-            if (!T3Server.distribution.installed(workspace)) {
-                note("Download the Linux ARM64 server from GitHub. Shellcase checks the archive before installation.")
-                action("Install T3  ·  183 MB", ready && sessions.canStart(Job.T3), ready) { start(Job.T3) }
-            } else {
-                note("Once started, T3 keeps running when you leave this screen. Android can still stop the app.")
-                add(label(T3Server.ADDRESS, 14, mint), 10).setTextIsSelectable(true)
-                if (!sessions.running && server != null && server.status != "Stopped") note(server.status)
-                if (!sessions.running) action("Start server", sessions.canStart(Job.SERVE), true) { start(Job.SERVE) }
-                else action("Stop server", server?.cancelled != true) { server?.stop() }
-            }
+        if (installed) feature.address()
+        if (!state.running && server != null && server.status != "Stopped") body.note(server.status)
+        body.section("ENVIRONMENT")
+        if (ready) {
+            body.item(R.drawable.ic_ubuntu, "Ubuntu", "Cortex 1.30.6 · ARM64", R.drawable.ic_check,
+                description = "Ubuntu ready, Cortex 1.30.6, ARM64")
+            val path = workspace.projects.canonicalPath
+            body.item(R.drawable.ic_folder, "Workspace", "~/.shellcase/workspace", R.drawable.ic_copy,
+                description = "Copy full workspace path, $path") { copy("workspace path", path) }
+        } else {
+            body.item(R.drawable.ic_ubuntu, "Ubuntu", "Bundled with Shellcase", R.drawable.ic_download,
+                sessions.canStart(Job.SETUP), "Set up bundled Ubuntu") { start(Job.SETUP) }
+            body.item(R.drawable.ic_server, "T3 server", "183 MB · Set up Ubuntu first", R.drawable.ic_download,
+                enabled = false) { start(Job.T3) }
         }
-        body.card("Codex", Codex.VERSION) {
-            if (!Codex.distribution.installed(workspace)) {
-                note("Install the CLI from npm plus Python, venv and Git from Ubuntu. Stop T3 before installing.")
-                action("Install Codex  ·  162 MB + packages", ready && sessions.canStart(Job.CODEX)) { start(Job.CODEX) }
-            } else {
-                note(if (Codex.hasCatalog(workspace)) "Direct tools and hosted search load on server start."
-                    else "Sign in, refresh providers in T3, then restart the server to load direct tools and hosted search.")
-                action("Sign in with device code", sessions.canStart(Job.LOGIN)) { start(Job.LOGIN) }
-                action("Check sign-in", sessions.canStart(Job.CHECK)) { start(Job.CHECK) }
-            }
+
+        body.section("HARNESS")
+        if (!Codex.distribution.installed(workspace)) {
+            val info = if (state.running) "Stop T3 to install" else "162 MB + Python, Git and venv"
+            body.item(R.drawable.ic_codex, "Install Codex", info, R.drawable.ic_download,
+                ready && sessions.canStart(Job.CODEX)) { start(Job.CODEX) }
+        } else {
+            body.item(R.drawable.ic_codex, "Codex", Codex.VERSION, R.drawable.ic_check,
+                description = "Codex ${Codex.VERSION} installed")
+            body.item(R.drawable.ic_key, "Sign in with device code", end = R.drawable.ic_arrow,
+                enabled = sessions.canStart(Job.LOGIN)) { start(Job.LOGIN) }
+            body.item(R.drawable.ic_refresh, "Check sign-in", end = R.drawable.ic_arrow,
+                enabled = sessions.canStart(Job.CHECK)) { start(Job.CHECK) }
+            if (!Codex.hasCatalog(workspace)) body.note("After sign-in, refresh providers in T3 and restart the server to enable direct tools and web search.")
         }
     }
 
-    private fun connectPage(server: Session?) {
-        body.card("Direct pairing", "This phone") {
-            note("Add this environment in T3 Code using the local address and a single-use token. Anyone with the token can pair while it’s valid.")
-            add(label(T3Server.ADDRESS, 15, mint), 12).setTextIsSelectable(true)
-            if (server?.online != true) note("Start the server on the Host tab first.")
-            action("Create 5-minute token", sessions.canStart(Job.PAIR), true) { start(Job.PAIR) }
-        }
-        body.card("T3 Connect", "Experimental") {
-            val installed = T3Server.distribution.installed(workspace)
-            note("Link this phone to your T3 account for remote access. The CLI may request a tunnel download. Stop T3 before linking and start it again afterward.")
-            action("Link with T3 Connect", installed && sessions.canStart(Job.LINK)) { start(Job.LINK) }
-            if (installed) {
-                action("Check connection", sessions.canStart(Job.STATUS)) { start(Job.STATUS) }
-                action("Disconnect account", sessions.canStart(Job.LOGOUT)) {
-                    AlertDialog.Builder(activity).setTitle("Disconnect T3 Connect?")
-                        .setMessage("Disable remote access through Connect and clear the T3 account authorization for this environment.")
-                        .setPositiveButton("Disconnect") { _, _ -> start(Job.LOGOUT) }
-                        .setNegativeButton("Cancel", null).show()
-                }
-            }
-        }
+    private fun connectPage(state: State) {
+        val installed = T3Server.distribution.installed(workspace)
+        feature(R.drawable.art_network) {
+            featureTitle("Direct pairing", "This phone · 5 min")
+            button("Create token", R.drawable.ic_key, sessions.canStart(Job.PAIR),
+                compact = true, description = "Create 5-minute token") { start(Job.PAIR) }
+        }.address()
+        body.note(if (state.online) "Use the token once in T3 Code. Anyone who has it can pair."
+            else "Start the server on Host to create a pairing token.")
+        body.section("T3 CONNECT")
+        body.item(R.drawable.ic_cloud, "Link account", "Remote access · Experimental", R.drawable.ic_arrow,
+            installed && sessions.canStart(Job.LINK)) { start(Job.LINK) }
+        body.item(R.drawable.ic_check, "Check connection", end = R.drawable.ic_arrow,
+            enabled = installed && sessions.canStart(Job.STATUS)) { start(Job.STATUS) }
+        body.item(R.drawable.ic_unlink, "Disconnect account", end = R.drawable.ic_arrow,
+            enabled = installed && sessions.canStart(Job.LOGOUT)) { dialogs.disconnect() }
+        body.note(when {
+            !installed -> "Install T3 on Host to connect from other devices."
+            state.running -> "Stop the server to link or disconnect an account."
+            else -> "Link your T3 account, then start the server. T3 may ask to download the tunnel software."
+        })
     }
 
-    private fun toolsPage(ready: Boolean, filesAllowed: Boolean) {
-        body.card("Command lab", "Bash") {
-            note("Run a command in the private workspace. It has the same Android access as Shellcase.")
-            action("Run a command", ready && sessions.canStart(Job.RUN), true) { commandDialog() }
+    private fun toolsPage(state: State) {
+        val ready = ubuntuReady()
+        feature(R.drawable.art_terminal) {
+            featureTitle("Command lab", if (ready) "Bash · Ubuntu" else "Set up Ubuntu first")
+            button("Run command", R.drawable.ic_play, ready && sessions.canStart(Job.RUN),
+                compact = true) { dialogs.command() }
+        }.apply {
+            if (ready) copyBar("~/.shellcase/workspace", "workspace path", workspace.projects.canonicalPath)
         }
-        body.card("Shared files", if (filesAllowed) "Allowed" else "Optional") {
-            note("All files access lets every process here read and change shared files, including Downloads. Codex approvals are separate.")
-            if (AndroidAccess.supportsSharedFiles) action("Manage Android access") {
-                runCatching { AndroidAccess.manageSharedFiles(activity) }.onFailure { message("Open All files access in Android Settings.") }
-            } else note("Requires Android 11 or later.")
+        body.section("ACCESS")
+        val supported = AndroidAccess.supportsSharedFiles
+        val description = when {
+            !supported -> "Requires Android 11 or later"
+            state.filesAllowed -> "All files access allowed"
+            else -> "All files access off"
         }
-        body.card("Agent guidance", "Optional") {
-            note("Review the Android notes before adding them to the user-level AGENTS.md in this Codex home.")
-            action("Review agent notes", ready && !sessions.busy) { guideDialog() }
+        body.item(R.drawable.ic_folder, "Shared files", description, R.drawable.ic_external, supported) {
+            dialogs.sharedFiles(state.filesAllowed)
         }
-        body.note("Shellcase ${BuildConfig.VERSION_NAME}  /  Cortex 1.30.6  /  ARM64")
-    }
+        body.item(R.drawable.ic_document, "Agent notes", "AGENTS.md", R.drawable.ic_arrow,
+            ready && !state.busy) { dialogs.guide() }
 
-    private fun commandDialog() {
-        val input = EditText(activity).apply {
-            typeface = Typeface.MONOSPACE
-            minLines = 3
-            setText("uname -m && pwd && nproc")
-            selectAll()
-            isSaveEnabled = false
-        }
-        AlertDialog.Builder(activity).setTitle("Run in Ubuntu").setView(input)
-            .setPositiveButton("Run") { _, _ ->
-                if (input.text.isNotBlank()) start(Job.RUN, input.text.toString())
-            }.setNegativeButton("Cancel", null).show()
-    }
-
-    private fun message(text: String) = Toast.makeText(activity, text, Toast.LENGTH_LONG).show()
-
-    private fun guideDialog() {
-        runCatching {
-            val notes = activity.assets.open("agent-notes.md").bufferedReader().use { it.readText() }
-            val guide = Codex.guide(workspace, notes)
-            val action = if (guide.installed) "Remove section" else "Add section"
-            AlertDialog.Builder(activity).setTitle("Codex · AGENTS.md").setMessage(guide.section)
-                .setPositiveButton(action) { _, _ ->
-                    runCatching { guide.apply() }.onSuccess { message("AGENTS.md updated for new sessions.") }
-                        .onFailure { message(it.message.orEmpty()) }
-                }.setNegativeButton("Cancel", null).show()
-        }.onFailure { message(it.message.orEmpty()) }
+        body.section("ABOUT")
+        body.value(R.drawable.ic_info, "Shellcase", BuildConfig.VERSION_NAME)
+        body.value(R.drawable.ic_layers, "Cortex", "1.30.6")
+        if (T3Server.distribution.installed(workspace)) body.value(R.drawable.ic_server, "T3 server", T3Server.VERSION)
     }
 }

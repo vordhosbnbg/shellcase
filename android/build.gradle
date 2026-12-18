@@ -1,3 +1,4 @@
+import com.android.ide.common.vectordrawable.Svg2Vector
 import java.security.MessageDigest
 
 plugins {
@@ -79,6 +80,26 @@ def hostAssets = tasks.register('hostAssets', Sync) {
     into layout.buildDirectory.dir('host-assets')
 }
 
+// Keep one editable SVG per icon. Package Android vector drawables at every density.
+def svgSources = fileTree('src/main/svg') { include '*.svg' }
+def vectorRes = layout.buildDirectory.dir('svg-res')
+def compileVectors = tasks.register('compileVectors') {
+    inputs.files(svgSources).withPathSensitivity(PathSensitivity.RELATIVE)
+    outputs.dir(vectorRes)
+    doLast {
+        def drawables = vectorRes.get().dir('drawable').asFile
+        drawables.deleteDir()
+        drawables.mkdirs()
+        svgSources.each { svg ->
+            def xml = new File(drawables, svg.name.replace('.svg', '.xml'))
+            xml.withOutputStream { out ->
+                def errors = Svg2Vector.parseSvgToXml(svg.toPath(), out)
+                if (errors) throw new GradleException("Cannot convert ${svg.name}: $errors")
+            }
+        }
+    }
+}
+
 android {
     namespace 'dev.shellcase.host'
     compileSdk 35
@@ -119,10 +140,11 @@ android {
     packaging { jniLibs { useLegacyPackaging = true } }
     androidResources { noCompress += ['zst'] }
     sourceSets.main {
+        res.srcDir vectorRes
         java.srcDir layout.buildDirectory.dir('runtime-sources')
         assets.srcDirs += [new File(cortex, 'assets'), layout.buildDirectory.dir('bootstrap').get().asFile,
                            layout.buildDirectory.dir('host-assets').get().asFile]
     }
 }
-tasks.named('preBuild') { dependsOn runtimeSources, prepareBootstrap, hostAssets }
+tasks.named('preBuild') { dependsOn runtimeSources, prepareBootstrap, hostAssets, compileVectors }
 dependencies { testImplementation 'junit:junit:4.13.2' }

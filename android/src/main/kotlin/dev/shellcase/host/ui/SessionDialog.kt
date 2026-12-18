@@ -1,23 +1,17 @@
 package dev.shellcase.host.ui
 
 import android.app.Activity
-import android.app.Dialog
-import android.graphics.Typeface
 import android.text.util.Linkify
 import android.view.View
-import android.view.Window
-import android.view.WindowManager
-import android.widget.Button
-import android.widget.EditText
-import android.widget.ScrollView
 import dev.shellcase.host.HostSessions
 import dev.shellcase.host.Job
+import dev.shellcase.host.R
 import dev.shellcase.host.Session
 
-class SessionDialog(activity: Activity, private val sessions: HostSessions) : Widgets(activity) {
+class SessionDialog(activity: Activity, private val sessions: HostSessions) : Sheets(activity) {
     private var seen: Session? = null
-    private var console: Dialog? = null
     private var refreshConsole: (() -> Unit)? = null
+    private val escapes = Regex("\u001B\\[[0-?]*[ -/]*[@-~]")
 
     fun refresh() {
         val session = sessions.task
@@ -26,65 +20,66 @@ class SessionDialog(activity: Activity, private val sessions: HostSessions) : Wi
         refreshConsole?.invoke()
     }
 
-    fun dismiss() { console?.dismiss() }
-
     fun show(session: Session) {
-        console?.dismiss()
         seen = session
-        val dialog = Dialog(activity)
-        console = dialog
-        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
-        val content = column()
-        content.background = shape(panel, 20)
-        content.setPadding(dp(18), dp(18), dp(18), dp(16))
-        content.add(label(session.job.title, 20, ink, true))
-        val status = content.add(label("", 14, mint), 6)
-        val log = content.add(ScrollView(activity), 10)
-        log.layoutParams.height = minOf(dp(255), resources.displayMetrics.heightPixels / 3)
-        val text = label("", 13).apply {
-            typeface = Typeface.MONOSPACE
-            setTextIsSelectable(true)
-            isSaveEnabled = false
-            if (session.job == Job.LOGIN || session.job == Job.LINK) autoLinkMask = Linkify.WEB_URLS
+        val glyph = when (session.job) {
+            Job.LOGIN, Job.PAIR -> R.drawable.ic_key
+            Job.LINK, Job.STATUS, Job.LOGOUT -> R.drawable.ic_cloud
+            Job.SETUP, Job.T3, Job.CODEX -> R.drawable.ic_download
+            Job.CHECK -> R.drawable.ic_codex
+            else -> R.drawable.ic_terminal
         }
-        log.addView(text)
-        val prompt = content.add(row())
-        val input = prompt.add(EditText(activity).apply {
-            hint = "Reply to prompt"
-            isSingleLine = true
-            isSaveEnabled = false
-        }, weight = 1f)
-        prompt.add(Button(activity).apply {
-            this.text = "Send"
-            setOnClickListener { session.send(input.text.toString()); input.text.clear() }
-        })
-        val stop = content.action("Stop") { session.stop() }
-        val close = content.action("Hide") { if (session.done) sessions.clear(session); dialog.dismiss() }
-        dialog.setContentView(content)
-        dialog.window!!.apply {
-            addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-            setBackgroundDrawableResource(android.R.color.transparent)
-            setLayout(resources.displayMetrics.widthPixels - dp(28), -2)
-        }
-        val escapes = Regex("\u001B\\[[0-?]*[ -/]*[@-~]")
-        var previous: String? = null
-        refreshConsole = {
-            if (sessions.task !== session) dialog.dismiss()
-            else {
-                if (status.text != session.status) status.text = session.status
-                prompt.visibility = if (session.acceptsInput) View.VISIBLE else View.GONE
-                stop.visibility = if (!session.canStop) View.GONE else View.VISIBLE
-                val buttonText = if (session.done) "Close & clear" else "Hide"
-                if (close.text != buttonText) close.text = buttonText
-                if (previous != session.output) {
-                    previous = session.output
-                    text.text = session.output.replace(escapes, "").replace("\r", "")
-                    log.post { log.fullScroll(View.FOCUS_DOWN) }
+        sheet(session.job.title, glyph, secure = true, onDismiss = { refreshConsole = null }) { dialog ->
+            val summary = add(row(), 10)
+            val state = summary.add(icon(R.drawable.ic_history, 20))
+            val status = summary.add(label("", 15), weight = 1f, start = 9)
+            val text = label("", 13).apply {
+                setLinkTextColor(accent)
+                if (session.job == Job.LOGIN || session.job == Job.LINK) autoLinkMask = Linkify.WEB_URLS
+            }
+            val log = output(text, minOf(dp(264), resources.displayMetrics.heightPixels / 3))
+            val prompt = add(row(), 12)
+            val input = prompt.add(editor("Reply to prompt", false), weight = 1f)
+            prompt.add(iconButton(R.drawable.ic_send, "Send", primary = true) {
+                session.send(input.text.toString())
+                input.text.clear()
+            }, start = 10)
+            val stop = button("Stop", R.drawable.ic_stop) { session.stop() }
+            val hide = button("Hide", primary = false) { dialog.dismiss() }
+            val clear = button("Close & clear", primary = false) {
+                sessions.clear(session)
+                dialog.dismiss()
+            }
+            var previous: String? = null
+            refreshConsole = {
+                if (sessions.task !== session) dialog.dismiss()
+                else {
+                    if (status.text != session.status) {
+                        status.text = session.status
+                        val glyphId = when {
+                            !session.done -> R.drawable.ic_history
+                            session.status.startsWith("Failed") || session.status.startsWith("Exited") ||
+                                session.status.startsWith("Process") || session.status.startsWith("Stopped by") -> R.drawable.ic_alert
+                            session.cancelled -> R.drawable.ic_stop
+                            else -> R.drawable.ic_check
+                        }
+                        state.setImageResource(glyphId)
+                        state.setColorFilter(if (glyphId == R.drawable.ic_alert) accent else ink)
+                    }
+                    prompt.visibility = if (session.acceptsInput) View.VISIBLE else View.GONE
+                    stop.visibility = if (session.canStop) View.VISIBLE else View.GONE
+                    hide.visibility = if (session.done) View.GONE else View.VISIBLE
+                    clear.visibility = if (session.done) View.VISIBLE else View.GONE
+                    val output = session.output
+                    if (previous != output) {
+                        previous = output
+                        log.visibility = if (output.isBlank()) View.GONE else View.VISIBLE
+                        text.text = output.replace(escapes, "").replace("\r", "")
+                        log.post { log.fullScroll(View.FOCUS_DOWN) }
+                    }
                 }
             }
+            refreshConsole?.invoke()
         }
-        dialog.setOnDismissListener { if (console === dialog) { console = null; refreshConsole = null } }
-        refreshConsole?.invoke()
-        dialog.show()
     }
 }

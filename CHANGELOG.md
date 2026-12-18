@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Switch between Host, Connect and Tools from a fixed bottom bar. The new AMOLED theme uses black backgrounds, red controls and vector illustrations.
+- Tap the server address or workspace row to copy the full URL or resolved Android path. Commands, task results and agent notes now open in matching bottom sheets.
+
 ## 0.1.0 - 2026-12-18
 
 Initial Android prototype for ARM64 phones.
