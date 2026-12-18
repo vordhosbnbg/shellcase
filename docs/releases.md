@@ -17,7 +17,7 @@ Use the largest applicable bump for the changes being released. Reserve 1.0 for 
 ## Preparing a release
 
 1. Add user-visible changes under **Unreleased** in the [changelog](../CHANGELOG.md) as work lands. Commit them along with the changes.
-2. Use a clean branch with the previous release tag in its history and the [Android build prerequisites](../README.md#build-the-prototype). Fetch missing tags with `git fetch --tags`.
+2. Use a clean branch with the previous release tag in its history and the [Android build prerequisites](../README.md#build-from-source). Fetch missing tags with `git fetch --tags`.
 3. Preview the intended bump, then run it. Choose `patch`, `minor` or `major` as appropriate.
 
    ```sh
@@ -39,7 +39,11 @@ Inspect the commit and tag. For example, a release of 0.2.0 on `main` can be che
 
 A source archive without Git metadata uses `+unknown` for debug builds. Build a local copy of the CI variant with `./gradlew -PshellcaseCi=true :android:assembleDebug`.
 
-The [tag workflow](../.github/workflows/release.yml) checks a pushed `v*` tag against its commit, version, previous Android code and changelog. It runs tests and lint, builds an ARM64 test APK, and checks its signature and embedded metadata. Download the artifact from that Actions run, extract it and run `sha256sum -c SHA256SUMS` in the extracted directory.
+The [tag workflow](../.github/workflows/release.yml) checks a pushed `v*` tag against its commit, version, previous Android code and changelog. It runs tests and lint, builds an ARM64 test APK, and checks its signature and embedded metadata.
+
+Sign in to GitHub and open a successful [Shellcase test APK run](https://github.com/vordhosbnbg/shellcase/actions/workflows/release.yml). Download the artifact under **Artifacts**, extract it and run `sha256sum -c SHA256SUMS` in the extracted directory. [GitHub limits how long artifacts remain available](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/download-workflow-artifacts).
+
+The [v0.1.0 test build](https://github.com/vordhosbnbg/shellcase/actions/runs/50301173167) uses the original `dev.shellcase.host.ci` ID and has the earlier Codex-only interface. The table above describes builds from the current source.
 
 Each application ID has separate storage, permissions, accounts and T3 identity. CI uses a disposable debug signing key. An APK from another run may require uninstalling the previous **CI test app**, which erases that app's private data. Keep important work in the existing local installation. Stop any other Shellcase server on the same phone before starting the test server because they share port 39853.
 

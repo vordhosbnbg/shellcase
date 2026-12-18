@@ -6,7 +6,7 @@
 
 **Upgrading from the original application ID?** Android treats the renamed app as a separate installation. Keep your old installation until you have transferred your projects. Stop its T3 server before starting the new one, since both use port 39853. Set up permissions, sign-ins and T3 pairing again in the new app.
 
-1. [Build the debug APK](../README.md#build-the-prototype) and install it on an ARM64 Android device. The debug ID is `com.vordhosbn.shellcase.debug`. It can coexist with stock Cortex. It starts with its own home, accounts, server identity and permission grants. Keep the existing setup until the new one has passed the same phone tests.
+1. [Build the debug APK](../README.md#build-from-source) and install it on an ARM64 Android device. The debug ID is `com.vordhosbn.shellcase.debug`. It can coexist with stock Cortex. It starts with its own home, accounts, server identity and permission grants. Keep the existing setup until the new one has passed the same phone tests.
 2. On **Host**, tap **Set up** in the Ubuntu panel, then install **T3**. The Ubuntu archive is bundled. T3 downloads about 183 MB.
 3. With the server stopped, tap a [harness](#harnesses) on **Host** and install it. Repeat for any others you want. The check mark means installed. It does not indicate account status.
 4. Tap the red play icon on **Host** and wait for **Online**. The square icon stops the server. On Android 13 and later, allow notifications to get a persistent stop control in the notification shade.
@@ -164,6 +164,13 @@ A fresh authenticated WebSocket found the same run in progress. The test client 
 The emulator required the [Cortex test runner setup](https://github.com/ssfuisu/cortex/blob/v1.30.6/tests/e2e/run-emulator-test.sh) for translated executables. With four CPUs, T3 workers aborted. For the successful runs, the test harness limited the running app's threads to one CPU with `taskset -ap 1` before tapping **Start server**. This adjustment was external to the app and specific to the emulator. T3 reached HTTP 200 on the environment endpoint, continued serving in the background, produced a direct pairing link in the app and stopped on request. The final APK was installed over the earlier build and the server started again with the same environment ID. A client did not redeem the test token.
 
 The Codex archive passed SHA-256 verification and unpacked. The ARM-translated program crashed with SIGSEGV on `codex --version` even with the CPU limit. An earlier build also stalled in an Ubuntu package pre-install script under translation. The installer now checks the CLI before starting apt and discards a failed staging directory. See the [earlier stock Cortex phone results](cortex-feasibility.md) for the separate setup.
+
+## First milestone for the standalone app
+
+Verify both workflows on an ARM64 Android phone.
+
+1. Ask Codex through T3 Code to read and update a test file in Downloads. Verify the change in Android's file manager.
+2. Clone a repository, ask Codex to make a change through T3 Code, run the tests, then inspect and commit the diff.
 
 ## Remaining phone checks
 

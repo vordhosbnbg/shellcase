@@ -2,7 +2,7 @@
 
 17 December 2026 · Level 1 investigation · Physical phone tested
 
-**Cortex is a viable host for a Level 1 prototype.** On an ARM64 phone, Codex ran a failing test, edited a file with `apply_patch` and reran the test successfully through T3. The run required a DNS workaround, direct tools and a resolved project path. Project isolation and the mobile review and commit steps of the [first milestone](../README.md#first-milestone-for-the-standalone-app) remain open.
+**Cortex is a viable host for a Level 1 prototype.** On an ARM64 phone, Codex ran a failing test, edited a file with `apply_patch` and reran the test successfully through T3. The run required a DNS workaround, direct tools and a resolved project path. Project isolation and the mobile review and commit steps of the [first milestone](android-host.md#first-milestone-for-the-standalone-app) remain open.
 
 ## Physical phone results
 
