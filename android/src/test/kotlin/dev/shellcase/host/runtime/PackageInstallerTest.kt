@@ -1,0 +1,111 @@
+package dev.shellcase.host.runtime
+
+import dev.shellcase.host.harnesses.codex.Codex
+import dev.shellcase.host.server.T3Server
+import dev.shellcase.host.workspace.Workspace
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import java.nio.file.Files
+import java.security.MessageDigest
+
+class PackageInstallerTest {
+    @get:Rule val folder = TemporaryFolder()
+    private lateinit var workspace: Workspace
+    private val payload = "test archive".toByteArray()
+    private val digest = MessageDigest.getInstance("SHA-256").digest(payload).joinToString("") { "%02x".format(it) }
+
+    @Before fun prepare() {
+        workspace = Workspace(folder.newFolder("phone home"))
+        workspace.storage.mkdir()
+    }
+
+    private fun connection(url: URL) = object : HttpURLConnection(url) {
+        override fun connect() {}
+        override fun disconnect() {}
+        override fun usingProxy() = false
+        override fun getInputStream() = payload.inputStream()
+        override fun getContentLengthLong() = payload.size.toLong()
+    }
+
+    private fun installer(tool: ToolPackage) = PackageInstaller(workspace, ::connection) { archive, stage, _ ->
+        assertArrayEquals(payload, archive.readBytes())
+        val binary = stage.resolve(tool.archiveRoot).resolve(tool.executable)
+        binary.parentFile!!.mkdirs()
+        binary.writeText("test binary")
+    }
+
+    @Test fun stageAndVerifyBothArchiveLayoutsBeforePublishing() {
+        for (distribution in listOf(T3Server.distribution, Codex.distribution)) {
+            val tool = distribution.copy(sha256 = digest)
+            val exit = installer(tool).install(tool, {}, { false }) { command ->
+                assertFalse(tool.installed(workspace))
+                assertEquals(tool.name, command.operation)
+                val dir = File(command.argument)
+                assertEquals(dir.canonicalPath, command.argument)
+                assertEquals("test binary", dir.resolve(tool.executable).readText())
+                0
+            }
+            assertEquals(0, exit)
+            assertTrue(tool.installed(workspace))
+        }
+        assertEquals(setOf("t3", "codex"), workspace.storage.list()!!.toSet())
+    }
+
+    @Test fun rejectUnexpectedContentBeforeUnpacking() {
+        val installer = PackageInstaller(workspace, ::connection) { _, _, _ -> fail("Unverified archive") }
+        val error = assertThrows(IllegalStateException::class.java) {
+            installer.install(Codex.distribution, {}, { false }) { error("Unverified tool") }
+        }
+        assertTrue(error.message!!.contains("verification"))
+        assertTrue(workspace.storage.list()!!.isEmpty())
+    }
+
+    @Test fun failureOrCancellationDoesNotPublishAPartialTool() {
+        val tool = Codex.distribution.copy(sha256 = digest)
+        val installer = installer(tool)
+        assertEquals(7, installer.install(tool, {}, { false }) { 7 })
+        assertTrue(workspace.storage.list()!!.isEmpty())
+        var cancelled = false
+        installer.install(tool, {}, { cancelled }) {
+            cancelled = true
+            0
+        }
+        assertTrue(workspace.storage.list()!!.isEmpty())
+        assertThrows(InterruptedException::class.java) {
+            installer.install(tool, {}, { true }) { error("Cancelled") }
+        }
+        assertTrue(workspace.storage.list()!!.isEmpty())
+    }
+
+    @Test fun failedExtractionCleansOnlyStaging() {
+        val keep = workspace.storage.resolve("user-file").apply { writeText("keep") }
+        val tool = T3Server.distribution.copy(sha256 = digest)
+        val installer = PackageInstaller(workspace, ::connection) { _, stage, _ ->
+            Files.createSymbolicLink(stage.resolve("link").toPath(), keep.toPath())
+            error("Interrupted extraction")
+        }
+        assertThrows(IllegalStateException::class.java) {
+            installer.install(tool, {}, { false }) { error("Incomplete") }
+        }
+        assertEquals("keep", keep.readText())
+        assertEquals(listOf("user-file"), workspace.storage.list()!!.toList())
+    }
+
+    @Test fun existingToolsAreNeverOverwritten() {
+        val tool = Codex.distribution.copy(sha256 = digest)
+        val installed = workspace.storage.resolve(tool.name).resolve(tool.executable)
+        installed.parentFile!!.mkdirs()
+        installed.writeText("original")
+        assertThrows(IllegalStateException::class.java) {
+            installer(tool).install(tool, {}, { false }) { 0 }
+        }
+        assertEquals("original", installed.readText())
+        assertEquals(listOf("codex"), workspace.storage.list()!!.toList())
+    }
+}
