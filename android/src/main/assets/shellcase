@@ -1,0 +1,10 @@
+#!/bin/bash
+# Managed by the Android host. Use the same physical paths for native and guest tools.
+set -eu
+umask 077
+export SC_DIR="$SHELLCASE_HOME/.shellcase"
+export T3CODE_HOME="$SC_DIR/t3-home" CODEX_HOME="$SC_DIR/codex-home" TMPDIR="$SC_DIR/tmp"
+export PATH="$SC_DIR/t3:$SC_DIR/codex/bin:$SC_DIR/codex/codex-path:$PATH"
+mkdir -p "$T3CODE_HOME" "$CODEX_HOME" "$TMPDIR" "$SC_DIR/workspace"
+cd "$SC_DIR/workspace"
+exec "$@"

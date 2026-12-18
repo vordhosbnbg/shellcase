@@ -1,0 +1,32 @@
+#!/bin/bash
+# Invoked through ~/shellcase. Keep the two installs independent of account state.
+set -eu
+case "$1" in
+  t3) exec "$2/t3" --version ;;
+  codex)
+    "$2/bin/codex" --version
+    if ! (command -v python3 && command -v git && python3 -c 'import venv') >/dev/null; then
+      sudo apt-get update
+      sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends python3 python3-venv git
+    fi
+    ;;
+  serve)
+    if [[ ! -x "$SC_DIR/codex/bin/codex" ]]; then
+      exec t3 serve --host 127.0.0.1 --port "$2" --no-browser
+    fi
+    # Codex writes its catalog during the first authenticated provider refresh.
+    opts=()
+    if [[ -s "$CODEX_HOME/models_cache.json" ]]; then
+      opts=(--direct-tools --hosted-search)
+    fi
+    exec python3 "$HOME/cortex-runtime.py" --port "$2" "${opts[@]}"
+    ;;
+  pair) exec t3 auth pairing create --base-dir "$T3CODE_HOME" --ttl 5m --label Shellcase --base-url "http://127.0.0.1:$2" ;;
+  link) exec t3 connect link --headless --base-dir "$T3CODE_HOME" ;;
+  status) exec t3 connect status --base-dir "$T3CODE_HOME" ;;
+  logout) exec t3 connect logout --base-dir "$T3CODE_HOME" ;;
+  login) exec python3 "$HOME/cortex-login.py" ;;
+  check) exec codex login status ;;
+  run) exec bash -c "$2" ;;
+  *) exit 2 ;;
+esac
