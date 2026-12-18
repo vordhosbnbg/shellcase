@@ -1,0 +1,58 @@
+name: Shellcase test APK
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  test-apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Verify the release tag
+        run: ./scripts/release check "$GITHUB_REF_NAME"
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Android toolchain
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install \
+            "platforms;android-35" "build-tools;34.0.0" "cmake;3.22.1" "ndk;30.0.16248370"
+
+      - name: Run tests, lint and build the ARM64 test APK
+        run: |
+          python3 -B -m unittest discover -s tests
+          ./gradlew --no-daemon -PshellcaseCi=true :android:testDebugUnitTest :android:lintDebug :android:assembleDebug
+
+      - name: Verify the APK and generate a checksum
+        run: |
+          tools="$ANDROID_HOME/build-tools/34.0.0"
+          apk=android/build/outputs/apk/debug/android-debug.apk
+          "$tools/apksigner" verify "$apk"
+          package=$("$tools/aapt" dump badging "$apk" | sed -n '1p')
+          code=$(sed -n 's/^versionCode=//p' version.properties)
+          name="${GITHUB_REF_NAME#v}+g$(git rev-parse --short=7 HEAD)"
+          echo "$package"
+          [[ "$package" == "package: name='dev.shellcase.host.ci' versionCode='$code' versionName='$name' "* ]]
+          mkdir -p build/artifacts
+          cp "$apk" "build/artifacts/shellcase-$GITHUB_REF_NAME-arm64-test.apk"
+          cd build/artifacts
+          sha256sum *.apk > SHA256SUMS
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: shellcase-${{ github.ref_name }}-arm64-test
+          path: build/artifacts/
+          if-no-files-found: error

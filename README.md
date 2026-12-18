@@ -17,6 +17,10 @@ git submodule update --init --recursive
 
 The APK is at `android/build/outputs/apk/debug/android-debug.apk`. On first build, Gradle downloads the pinned Cortex release and verifies its SHA-256 before extracting the Ubuntu assets. T3 and Codex download on demand in the app.
 
+## Versions and test builds
+
+The Tools tab shows the Shellcase version and the Git revision of a debug build. A `.dirty` suffix means the checkout had local changes at build time. See the [changelog](CHANGELOG.md) for user-visible changes and the [release guide](docs/releases.md) for version bumps, local tags and CI test APKs.
+
 ## How it works
 
 - Shellcase builds the runtime and PTY from the [official Cortex submodule](vendor/cortex). A foreground service owns the server while the Android UI is closed.

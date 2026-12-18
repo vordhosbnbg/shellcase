@@ -1,0 +1,149 @@
+#!/usr/bin/env python3
+"""Prepare a local Shellcase release or verify a checked-out release tag."""
+import argparse
+from datetime import date
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+VERSION = Path("version.properties")
+LOG = Path("CHANGELOG.md")
+SEMVER = r"(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}"
+BUMPS = ("major", "minor", "patch")
+
+
+def git(*args):
+    return subprocess.check_output(["git", *args], text=True).rstrip()
+
+
+def read_version(text):
+    match = re.fullmatch(rf"versionName=({SEMVER})\nversionCode=([1-9][0-9]{{0,9}})\n?", text)
+    if not match or int(match[2]) > 2_100_000_000:
+        raise ValueError("Expected versionName=X.Y.Z and versionCode from 1 to 2100000000 in version.properties")
+    return match[1], int(match[2])
+
+
+def numbers(version):
+    return tuple(map(int, version.split(".")))
+
+
+def release_versions():
+    tags = git("tag", "--list", "v*", "--merged", "HEAD").splitlines()
+    return sorted((t[1:] for t in tags if re.fullmatch("v" + SEMVER, t)), key=numbers)
+
+
+def tagged_version(name):
+    return read_version(git("show", f"refs/tags/v{name}:{VERSION}"))
+
+
+def split_log(text, version):
+    header = "## Unreleased\n"
+    start, sep, body = text.partition(header)
+    notes, divider, history = body.partition("\n## ")
+    if not sep or header in body or not divider or not history.startswith(version + " - "):
+        raise ValueError(f"Expected ## Unreleased followed by ## {version} - YYYY-MM-DD in {LOG}")
+    date.fromisoformat(history.splitlines()[0].removeprefix(version + " - "))
+    return start + header, notes.strip(), "## " + history
+
+
+def verify(tag):
+    name, code = read_version(VERSION.read_text())
+    if tag != "v" + name:
+        raise ValueError(f"Tag {tag!r} does not match v{name}")
+    ref = "refs/tags/" + tag
+    if git("cat-file", "-t", ref) != "tag" or git("rev-parse", ref + "^{commit}") != git("rev-parse", "HEAD"):
+        raise ValueError(f"{tag} must be an annotated tag on HEAD")
+    _, pending, _ = split_log(LOG.read_text(), name)
+    if pending:
+        raise ValueError("Tagged releases must have an empty Unreleased section")
+    versions = release_versions()
+    if not versions or versions[-1] != name:
+        raise ValueError("The tag is older than another release in this history")
+    if len(versions) > 1:
+        previous = versions[-2]
+        _, old_code = tagged_version(previous)
+        if code <= old_code:
+            raise ValueError(f"versionCode must exceed {old_code} from v{previous}")
+    print(f"Verified {tag} (Android versionCode {code})")
+
+
+def prepare(bump, dry_run):
+    if not git("branch", "--show-current"):
+        raise ValueError("Check out a branch before preparing a release")
+    head = git("rev-parse", "HEAD")
+    old = {path: path.read_text() for path in (VERSION, LOG)}
+    name, code = read_version(old[VERSION])
+    parts = list(numbers(name))
+    index = BUMPS.index(bump)
+    parts[index] += 1
+    parts[index + 1:] = [0] * (2 - index)
+    new_name = ".".join(map(str, parts))
+    tag = "v" + new_name
+    if git("tag", "--list", tag):
+        raise ValueError(f"Tag {tag} already exists")
+    versions = release_versions()
+    if not versions or versions[-1] != name or tagged_version(name) != (name, code):
+        raise ValueError(f"Expected version.properties to match the latest release v{name}. Check the fetched tags.")
+    header, notes, history = split_log(old[LOG], name)
+    updated = {
+        VERSION: f"versionName={new_name}\nversionCode={code + 1}\n",
+        LOG: f"{header}\n## {new_name} - {date.today().isoformat()}\n\n{notes}\n\n{history}",
+    }
+    read_version(updated[VERSION])
+    print(f"v{name} -> {tag} (Android versionCode {code} -> {code + 1})", flush=True)
+    if not notes:
+        message = "Add release notes under ## Unreleased before preparing a release"
+        if dry_run:
+            print(message)
+            return
+        raise ValueError(message)
+    print(f"\n{notes}", flush=True)
+    if dry_run:
+        return
+
+    # Only restore files we still recognize. Never reset a user's tree or undo a commit.
+    try:
+        for path, content in updated.items():
+            path.write_text(content)
+        subprocess.run([sys.executable, "-B", "-m", "unittest", "discover", "-s", "tests"], check=True)
+        subprocess.run(["./gradlew", ":android:assembleDebug", ":android:testDebugUnitTest",
+                        ":android:lintDebug"], check=True)
+        if git("rev-parse", "HEAD") != head or any(p.read_text() != s for p, s in updated.items()):
+            raise ValueError("Release inputs changed during validation")
+        if git("status", "--porcelain", "--", ".", ":(exclude)version.properties", ":(exclude)CHANGELOG.md"):
+            raise ValueError("Other files changed during validation")
+        subprocess.run(["git", "commit", "-m", f"Release {tag}", "--", VERSION, LOG], check=True)
+    finally:
+        if git("rev-parse", "HEAD") == head:
+            for path, content in updated.items():
+                if path.exists() and path.read_text() == content:
+                    path.write_text(old[path])
+    subprocess.run(["git", "tag", "-a", tag, "-m", f"Shellcase {tag}"], check=True)
+    verify(tag)
+    print(f"Created {tag} locally. Nothing was pushed.")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    for bump in BUMPS:
+        commands.add_parser(bump).add_argument("--dry-run", action="store_true", help="preview without writing or testing")
+    commands.add_parser("check", help="verify the release at HEAD").add_argument("tag")
+    args = parser.parse_args()
+    os.chdir(ROOT)
+    if git("status", "--porcelain", "--ignore-submodules=none", "--untracked-files=normal"):
+        raise ValueError("Start with a clean working tree, including submodules and untracked files")
+    if args.command == "check":
+        verify(args.tag)
+    else:
+        prepare(args.command, args.dry_run)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+        sys.exit(f"Release failed: {error}")
