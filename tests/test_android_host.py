@@ -57,11 +57,29 @@ class AndroidHostTest(unittest.TestCase):
         ])
         for name in ('node', 'claude', 'antigravity'):
             self.assertEqual(self.invoke(name, str(self.store / name)), '--version')
-        for action in ('provider-login', 'provider-check'):
+        self.assertEqual('logout', self.invoke('codex-logout'))
+        for action in ('provider-login', 'provider-check', 'provider-logout'):
             for tool in ('claude', 'antigravity'):
                 self.assertEqual(subprocess.check_output(
                     [*self.launch, action, tool, '39853'], env=self.env, text=True
                 ).splitlines(), [str(self.home / 'provider.mjs'), action, tool, '39853'])
+
+    @unittest.skipUnless(os.environ.get('SHELLCASE_TEST_CODEX'), 'set SHELLCASE_TEST_CODEX')
+    def test_codex_logout_only_clears_the_private_file_login(self):
+        binary = self.store / 'codex/bin/codex'
+        binary.parent.mkdir(parents=True)
+        binary.symlink_to(Path(os.environ['SHELLCASE_TEST_CODEX']).resolve(strict=True))
+        account = self.store / 'codex-home'
+        account.mkdir()
+        (account / 'config.toml').write_text('cli_auth_credentials_store = "file"\n')
+        (account / 'auth.json').write_text(json.dumps({'OPENAI_API_KEY': 'fixture-only'}))
+        notes = account / 'AGENTS.md'
+        notes.write_text('keep')
+        self.invoke('check')
+        self.invoke('codex-logout')
+        self.assertFalse((account / 'auth.json').exists())
+        self.assertEqual('keep', notes.read_text())
+        self.assertTrue(binary.is_file())
 
     def test_server_bootstrap_before_and_after_codex(self):
         self.stub('t3/t3')
@@ -87,7 +105,7 @@ class AndroidHostTest(unittest.TestCase):
         ])
 
     @contextmanager
-    def claude_provider(self):
+    def provider_server(self):
         if not (os.environ.get('SHELLCASE_TEST_T3') and shutil.which('node')):
             self.skipTest('set SHELLCASE_TEST_T3 and install Node.js 22+')
         # Exercise the actual T3 auth RPC, including stream acknowledgements and callback
@@ -95,7 +113,17 @@ class AndroidHostTest(unittest.TestCase):
         (self.store / 'node/bin').mkdir(parents=True)
         (self.store / 'node/bin/node').symlink_to(shutil.which('node'))
         shutil.copyfile(ASSETS / 'provider.mjs', self.home / 'provider.mjs')
-        (self.store / 'claude-home').mkdir()
+        with self.server(self.prepare_server()) as (port, _):
+            yield port
+
+    def provider(self, action, tool, port):
+        return subprocess.check_output(
+            [*self.launch, action, tool, port], env=self.env, text=True, timeout=30
+        ).strip()
+
+    @contextmanager
+    def claude_provider(self):
+        (self.store / 'claude-home').mkdir(parents=True)
         binary = self.store / 'claude/claude'
         binary.parent.mkdir()
         binary.write_text('''#!/bin/bash
@@ -111,11 +139,13 @@ case "$1 $2" in
   "auth status")
     test -f "$CLAUDE_CONFIG_DIR/login-ok" || exit 1
     echo '{"loggedIn":true}' ;;
+  "auth logout")
+    rm "$CLAUDE_CONFIG_DIR/login-ok" ;;
   *) exit 1 ;;
 esac
 ''')
         binary.chmod(0o700)
-        with self.server(self.prepare_server()) as (port, _):
+        with self.provider_server() as port:
             with subprocess.Popen([*self.launch, 'provider-login', 'claude', port], env=self.env,
                                   text=True, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as client:
                 try:
@@ -149,11 +179,57 @@ esac
             self.assertIn('Signed in.', output)
             self.assertNotIn('test-reply-only', output)
             self.assertTrue((self.store / 'claude-home/login-ok').exists())
-            status = subprocess.check_output(
-                [*self.launch, 'provider-check', 'antigravity', port],
-                env=self.env, text=True, timeout=30
-            )
-            self.assertIn('Disabled in T3', status)
+            self.assertIn('not configured', self.provider('provider-logout', 'antigravity', port))
+            self.assertIn('Disabled in T3', self.provider('provider-check', 'antigravity', port))
+            self.assertEqual('Signed out.', self.provider('provider-logout', 'claude', port))
+            self.assertFalse((self.store / 'claude-home/login-ok').exists())
+
+    def test_t3_antigravity_logout_uses_acp(self):
+        binary = self.store / 'antigravity/agy'
+        binary.parent.mkdir(parents=True)
+        binary.write_text('''#!/usr/bin/env python3
+import json
+from pathlib import Path
+import sys
+
+if '--version' in sys.argv:
+    print('1.6.0')
+    sys.exit()
+for line in sys.stdin:
+    message = json.loads(line)
+    if 'id' not in message:
+        continue
+    reply = {'jsonrpc': '2.0', 'id': message['id']}
+    if message['method'] == 'initialize':
+        reply['result'] = {
+            'protocolVersion': 1,
+            'authMethods': [{'id': 'oauth-personal', 'name': 'Log in with Google'}],
+            'agentCapabilities': {'auth': {'logout': {}}}
+        }
+    elif message['method'] == 'logout':
+        marker = Path(__file__).with_name('logged-out')
+        if marker.exists():
+            reply['error'] = {'code': -32603, 'message': 'private provider error'}
+        else:
+            marker.touch()
+            reply['result'] = {}
+    else:
+        reply['error'] = {'code': -32601, 'message': 'Unsupported'}
+    print(json.dumps(reply), flush=True)
+''')
+        binary.chmod(0o700)
+        settings = self.store / 't3-home/userdata/settings.json'
+        settings.parent.mkdir(parents=True)
+        settings.write_text(json.dumps({'providerInstances': {
+            'antigravity': {'driver': 'antigravity', 'enabled': True}
+        }}))
+        with self.provider_server() as port:
+            self.assertEqual('Signed out.', self.provider('provider-logout', 'antigravity', port))
+            self.assertTrue(binary.with_name('logged-out').exists())
+            with self.assertRaises(subprocess.CalledProcessError) as failure:
+                self.provider('provider-logout', 'antigravity', port)
+            self.assertIn('Could not complete', failure.exception.output)
+            self.assertNotIn('private provider error', failure.exception.output)
 
     def prepare_server(self):
         (self.store / 't3').mkdir(parents=True)

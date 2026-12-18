@@ -1,5 +1,6 @@
 package com.vordhosbn.shellcase
 
+import com.vordhosbn.shellcase.harnesses.Harness
 import com.vordhosbn.shellcase.runtime.GuestProcess
 import com.vordhosbn.shellcase.server.T3Server
 
@@ -22,10 +23,16 @@ enum class Job(
     LOGOUT("Disconnect T3 Connect", true),
     LOGIN("Sign in to Codex"),
     CHECK("Codex account"),
+    CODEX_SIGN_OUT("Sign out of Codex", requiresStoppedServer = true),
+    CODEX_UNINSTALL("Uninstall Codex", requiresStoppedServer = true),
     CLAUDE_LOGIN("Sign in to Claude Code", requiresOnline = true, providerLogin = true),
     CLAUDE_CHECK("Claude Code account", requiresOnline = true),
+    CLAUDE_SIGN_OUT("Sign out of Claude Code", requiresOnline = true),
+    CLAUDE_UNINSTALL("Uninstall Claude Code", requiresStoppedServer = true),
     ANTIGRAVITY_LOGIN("Sign in to Antigravity", requiresOnline = true, providerLogin = true),
     ANTIGRAVITY_CHECK("Antigravity account", requiresOnline = true),
+    ANTIGRAVITY_SIGN_OUT("Sign out of Antigravity", requiresOnline = true),
+    ANTIGRAVITY_UNINSTALL("Uninstall Antigravity", requiresStoppedServer = true),
     RUN("Run command")
 }
 
@@ -37,6 +44,8 @@ class HostSessions {
         private set
     val busy get() = task?.done == false
     val running get() = server?.done == false
+    // Keep T3 alive while its provider is finishing a sign-out.
+    val canStopAll get() = !busy || task?.canStop == true
 
     fun canStart(job: Job): Boolean = !busy && !(running && job.requiresStoppedServer) &&
         (!job.requiresOnline || server?.online == true)
@@ -63,6 +72,8 @@ class HostSessions {
 
 /** Process-local only. PTY output can include pairing links and device codes. */
 class Session(val job: Job) {
+    val harness = Harness.forJob(job)
+    val uninstalling = job == harness?.uninstall
     @Volatile var status = "Starting…"
         internal set
     @Volatile var output = ""
@@ -74,9 +85,10 @@ class Session(val job: Job) {
     @Volatile var online = false
         private set
     @Volatile private var process: GuestProcess? = null
-    @Volatile private var packageTransaction = job == Job.SETUP
+    // Closing a client cannot roll back a provider logout or a package removal.
+    @Volatile private var protectedTask = job == Job.SETUP || uninstalling || job == harness?.signOut
 
-    val canStop get() = !done && !cancelled && !packageTransaction
+    val canStop get() = !done && !cancelled && !protectedTask
     val active get() = !cancelled && process != null
     val acceptsInput get() = active && (job == Job.RUN || job == Job.LINK || job.providerLogin)
 
@@ -97,7 +109,7 @@ class Session(val job: Job) {
         synchronized(this) {
             if (cancelled) return -1
             // The Codex check can start dpkg as soon as the PTY opens. Protect it before launch.
-            if (job == Job.CODEX) packageTransaction = true
+            if (job == Job.CODEX) protectedTask = true
         }
         val command = open()
         try {

@@ -64,18 +64,20 @@ class HarnessViews(
                     launch(job, "")
                 }
             }
-            if (packages(workspace).isNotEmpty()) {
-                val node = needsNode(workspace)
-                val size = (if (distribution.installed(workspace)) 0 else sizeMB) + (if (node) 57 else 0)
+            val installed = distribution.installed(workspace)
+            val node = needsNode(workspace)
+            if (!installed || node) {
+                val size = (if (installed) 0 else sizeMB) + (if (node) 57 else 0)
                 note("Version $version · ARM64 · $size MB")
                 if (node) note("Includes Node.js, shared by Claude Code and Antigravity.")
                 if (harness == Harness.CODEX) note("Also installs Python, Git and venv if needed.")
                 when {
                     !ready -> note("Set up Ubuntu on Host first.")
-                    sessions.running -> note("Stop the server on Host before installing.")
+                    sessions.running -> note(if (installed) "Stop T3 on Host to install Node.js or uninstall $title."
+                        else "Stop the server on Host before installing.")
                     sessions.busy -> note("Wait for the current task to finish.")
                 }
-                action(install, "Install $title", R.drawable.ic_download)
+                action(install, if (installed) "Install Node.js" else "Install $title", R.drawable.ic_download)
             } else {
                 note("Installed · $version")
                 when {
@@ -96,6 +98,44 @@ class HarnessViews(
                 action(login, signIn, R.drawable.ic_key)
                 action(check, "Check sign-in", R.drawable.ic_refresh, primary = false)
             }
+            if (installed) {
+                val stacked = resources.configuration.let { it.screenWidthDp / it.fontScale < 360 }
+                val actions = add(if (stacked) column() else row())
+                fun option(job: Job, label: String, icon: Int) {
+                    val slot = if (stacked) actions else actions.add(column(), weight = 1f, start = if (actions.childCount == 0) 0 else 10)
+                    val available = job == uninstall || (ready && !node)
+                    slot.button(label, icon, available && sessions.canStart(job), primary = false) {
+                        confirm(harness, job, label, icon)
+                    }
+                }
+                option(signOut, "Sign out", R.drawable.ic_sign_out)
+                option(uninstall, "Uninstall", R.drawable.ic_trash)
+                if (!node && sessions.running && !sessions.busy) {
+                    note(if (signOut.requiresStoppedServer) "Stop T3 on Host to sign out or uninstall."
+                        else "Stop T3 on Host to uninstall.")
+                }
+            }
+        }
+    }
+
+    private fun confirm(harness: Harness, job: Job, label: String, icon: Int) {
+        sheet("${job.title}?", harness.logo) { dialog ->
+            when {
+                job == harness.uninstall -> {
+                    note("Remove the ${harness.title} CLI from Shellcase. Keep projects, settings, shared tools and saved sign-ins.")
+                    note("To remove the saved sign-in too, cancel and sign out first.")
+                }
+                harness == Harness.CODEX -> note("Remove the Codex CLI sign-in from Shellcase. Your projects and the CLI stay on this phone.")
+                else -> {
+                    note("T3 will stop sessions using this sign-in and sign out the default ${harness.title} provider. Projects and history are kept.")
+                    if (harness == Harness.ANTIGRAVITY) note("The separate agy terminal login is unchanged.")
+                }
+            }
+            button(label, icon, sessions.canStart(job)) {
+                dialog.dismiss()
+                launch(job, "")
+            }
+            button("Cancel", primary = false) { dialog.dismiss() }
         }
     }
 }

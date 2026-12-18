@@ -1,5 +1,6 @@
 package com.vordhosbn.shellcase
 
+import com.vordhosbn.shellcase.harnesses.Harness
 import com.vordhosbn.shellcase.runtime.GuestProcess
 import com.vordhosbn.shellcase.server.T3Server
 import org.junit.Assert.*
@@ -49,7 +50,10 @@ class HostSessionsTest {
     }
 
     @Test fun providerAccountsRequireAnOnlineServer() {
-        val actions = listOf(Job.CLAUDE_LOGIN, Job.CLAUDE_CHECK, Job.ANTIGRAVITY_LOGIN, Job.ANTIGRAVITY_CHECK)
+        val actions = listOf(
+            Job.CLAUDE_LOGIN, Job.CLAUDE_CHECK, Job.CLAUDE_SIGN_OUT,
+            Job.ANTIGRAVITY_LOGIN, Job.ANTIGRAVITY_CHECK, Job.ANTIGRAVITY_SIGN_OUT
+        )
         assertTrue(actions.none(sessions::canStart))
         val server = requireNotNull(sessions.start(Job.SERVE))
         server.run({ Process() }) {
@@ -57,13 +61,43 @@ class HostSessionsTest {
             server.updateHealth(T3Server.Health.ONLINE)
             for (action in actions) {
                 val task = requireNotNull(sessions.start(action))
+                assertEquals(action != task.harness?.signOut, sessions.canStopAll)
                 val process = Process()
                 task.run({ process }) { task.send("test") }
                 assertEquals(action.providerLogin, process.replies.isNotEmpty())
                 task.finish("Completed")
+                assertTrue(sessions.canStopAll)
             }
             server.stop()
             assertTrue(actions.none(sessions::canStart))
+        }
+    }
+
+    @Test fun harnessRemovalIsExclusiveAndSeparateFromConnectLogout() {
+        assertNull(Harness.forJob(Job.LOGOUT))
+        for (harness in Harness.entries) {
+            for (action in listOf(harness.signOut, harness.uninstall)) {
+                val task = Session(action)
+                assertSame(harness, task.harness)
+                assertEquals(action == harness.uninstall, task.uninstalling)
+                assertFalse(task.canStop)
+                task.stop()
+                assertFalse(task.cancelled)
+            }
+        }
+        val stoppedOnly = Harness.entries.map { it.uninstall } + Job.CODEX_SIGN_OUT
+        val server = requireNotNull(sessions.start(Job.SERVE))
+        server.run({ Process() }) {
+            assertTrue(stoppedOnly.none(sessions::canStart))
+            server.updateHealth(T3Server.Health.ONLINE)
+            assertTrue(stoppedOnly.none(sessions::canStart))
+        }
+        server.finish("Stopped")
+        for (action in stoppedOnly) {
+            val task = requireNotNull(sessions.start(action))
+            assertNull(sessions.start(Job.SERVE))
+            assertNull(sessions.start(Job.RUN))
+            task.finish("Completed")
         }
     }
 

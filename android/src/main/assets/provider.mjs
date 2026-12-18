@@ -5,12 +5,16 @@ import { readFileSync } from 'node:fs'
 import { createInterface } from 'node:readline'
 
 const [action, tool, port] = process.argv.slice(2)
-if (!['claude', 'antigravity'].includes(tool) || !/^\d+$/.test(port)) process.exit(2)
+if (!['provider-login', 'provider-check', 'provider-logout'].includes(action) ||
+    !['claude', 'antigravity'].includes(tool) || !/^\d+$/.test(port)) process.exit(2)
 const login = action === 'provider-login'
+const logout = action === 'provider-logout'
 const instanceId = { claude: 'claudeAgent', antigravity: 'antigravity' }[tool]
 const home = process.env.T3CODE_HOME
 const origin = 'http://127.0.0.1:' + port
-const deadline = AbortSignal.timeout(login ? 300_000 : 60_000)
+// T3 can wait up to 90 seconds for Antigravity to finish signing out.
+const minutes = login ? 5 : logout ? 2 : 1
+const deadline = AbortSignal.timeout(minutes * 60_000)
 const pending = new Map()
 let socket, flow, sequence = 0
 
@@ -20,8 +24,8 @@ async function connect() {
     throw Error('Wrong T3 environment')
   const token = execFileSync(process.env.SC_DIR + '/t3/t3', [
     'auth', 'session', 'issue', '--base-dir', home, '--label', 'Shellcase provider',
-    '--ttl', login ? '5m' : '1m', '--scope', 'orchestration:read',
-    ...(login ? ['--scope', 'providers:manage'] : []), '--token-only'
+    '--ttl', minutes + 'm', '--scope', 'orchestration:read',
+    ...(login || logout ? ['--scope', 'providers:manage'] : []), '--token-only'
   ], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 20000 }).trim()
   const response = await fetch(origin + '/api/auth/websocket-ticket', {
     method: 'POST', headers: { Authorization: 'Bearer ' + token }, redirect: 'error', signal: deadline
@@ -72,13 +76,26 @@ async function check() {
   else console.log('T3 has not verified this account. Sign in or check Settings → Providers in T3.')
 }
 
-async function signIn() {
+async function changeAccount() {
   const { providerInstances } = await call('server.getSettings', {})
   // Create only the missing default instance. Never rewrite a customized account or the full map.
   const saved = providerInstances[instanceId]
+  if (saved && saved.driver !== instanceId) throw Error('Unexpected provider')
   if (saved?.enabled === false || saved?.config?.enabled === false) {
     console.log('Enable this provider in T3 → Settings → Providers first.')
     process.exitCode = 1
+    return
+  }
+  if (logout) {
+    // Let T3 stop affected sessions and clear the account it actually uses.
+    // Never create a provider just to sign it out.
+    if (tool === 'antigravity' && !saved) {
+      console.log('Antigravity is not configured in T3.')
+      return
+    }
+    const state = await call('provider.auth.logout', { instanceId })
+    if (state.instanceId !== instanceId || state.phase !== 'idle') throw Error('Sign-out failed')
+    console.log('Signed out.')
     return
   }
   if (tool === 'antigravity' && !saved) {
@@ -146,7 +163,7 @@ deadline.onabort = () => {
 }
 try {
   await connect()
-  if (login) await signIn()
+  if (login || logout) await changeAccount()
   else await check()
 } catch {
   // Avoid logging exceptions with request payloads, client tickets or callback URLs.

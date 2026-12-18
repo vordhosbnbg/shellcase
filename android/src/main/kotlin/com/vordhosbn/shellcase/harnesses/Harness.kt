@@ -21,16 +21,17 @@ val providerNode = ToolPackage(
 
 enum class Harness(
     val title: String, val version: String, val sizeMB: Int, val distribution: ToolPackage,
-    val install: Job, val login: Job, val check: Job
+    val install: Job, val login: Job, val check: Job, val signOut: Job, val uninstall: Job
 ) {
-    CODEX("Codex", Codex.VERSION, 162, Codex.distribution, Job.CODEX, Job.LOGIN, Job.CHECK),
+    CODEX("Codex", Codex.VERSION, 162, Codex.distribution,
+        Job.CODEX, Job.LOGIN, Job.CHECK, Job.CODEX_SIGN_OUT, Job.CODEX_UNINSTALL),
     CLAUDE("Claude Code", CLAUDE_VERSION, 195, ToolPackage(
         name = "claude",
         url = "https://registry.npmjs.org/@anthropic-ai/claude-code-linux-arm64/-/claude-code-linux-arm64-$CLAUDE_VERSION.tgz",
         sha256 = "1911387cdcd5fa7ee40caa97705884d17e82e9f4f9dd7d7c94daea83eafcd20c",
         archiveRoot = "package",
         executable = "claude"
-    ), Job.CLAUDE, Job.CLAUDE_LOGIN, Job.CLAUDE_CHECK),
+    ), Job.CLAUDE, Job.CLAUDE_LOGIN, Job.CLAUDE_CHECK, Job.CLAUDE_SIGN_OUT, Job.CLAUDE_UNINSTALL),
     ANTIGRAVITY("Antigravity", ANTIGRAVITY_VERSION, 119, ToolPackage(
         name = "antigravity",
         url = "https://storage.googleapis.com/antigravity-public/antigravity-cli/$ANTIGRAVITY_VERSION-6289397793030144/linux-arm/cli_linux_arm64.tar.gz",
@@ -38,7 +39,14 @@ enum class Harness(
         archiveRoot = "",
         executable = "agy",
         archiveExecutable = "antigravity"
-    ), Job.ANTIGRAVITY, Job.ANTIGRAVITY_LOGIN, Job.ANTIGRAVITY_CHECK);
+    ), Job.ANTIGRAVITY, Job.ANTIGRAVITY_LOGIN, Job.ANTIGRAVITY_CHECK,
+        Job.ANTIGRAVITY_SIGN_OUT, Job.ANTIGRAVITY_UNINSTALL);
+
+    companion object {
+        fun forJob(job: Job) = entries.singleOrNull {
+            job == it.install || job == it.login || job == it.check || job == it.signOut || job == it.uninstall
+        }
+    }
 
     fun needsNode(workspace: Workspace) = login.requiresOnline && !providerNode.installed(workspace)
 

@@ -1,6 +1,5 @@
 package com.vordhosbn.shellcase
 
-import com.vordhosbn.shellcase.harnesses.Harness
 import com.vordhosbn.shellcase.harnesses.codex.Codex
 import com.vordhosbn.shellcase.runtime.CortexRuntime
 import com.vordhosbn.shellcase.runtime.GuestCommand
@@ -15,7 +14,7 @@ class HostRunner(private val runtime: CortexRuntime) {
     fun run(session: Session, input: String, started: () -> Unit): String {
         val job = session.job
         val report: (String) -> Unit = { if (!session.cancelled) session.status = it }
-        runtime.prepare(job == Job.SETUP, Codex.scripts + "provider.mjs", report)
+        if (!session.uninstalling) runtime.prepare(job == Job.SETUP, Codex.scripts + "provider.mjs", report)
         if (session.cancelled) return "Stopped"
 
         fun execute(command: GuestCommand, checkingPackage: Boolean = false): Int {
@@ -32,7 +31,7 @@ class HostRunner(private val runtime: CortexRuntime) {
             Job.SETUP -> return "Ubuntu is ready"
             Job.T3 -> install(T3Server.distribution)
             Job.CODEX, Job.CLAUDE, Job.ANTIGRAVITY -> {
-                val harness = Harness.entries.single { it.install == job }
+                val harness = checkNotNull(session.harness)
                 for (tool in harness.packages(runtime.workspace)) {
                     if (session.cancelled) break
                     val result = install(tool)
@@ -40,9 +39,20 @@ class HostRunner(private val runtime: CortexRuntime) {
                 }
                 0
             }
-            Job.CLAUDE_LOGIN, Job.ANTIGRAVITY_LOGIN, Job.CLAUDE_CHECK, Job.ANTIGRAVITY_CHECK -> {
-                val harness = Harness.entries.single { it.login == job || it.check == job }
-                val operation = if (job.providerLogin) "provider-login" else "provider-check"
+            Job.CODEX_UNINSTALL, Job.CLAUDE_UNINSTALL, Job.ANTIGRAVITY_UNINSTALL -> {
+                val harness = checkNotNull(session.harness)
+                report("Uninstalling ${harness.title}…")
+                installer.uninstall(harness.distribution)
+                return "${harness.title} uninstalled"
+            }
+            Job.CLAUDE_LOGIN, Job.ANTIGRAVITY_LOGIN, Job.CLAUDE_CHECK, Job.ANTIGRAVITY_CHECK,
+            Job.CLAUDE_SIGN_OUT, Job.ANTIGRAVITY_SIGN_OUT -> {
+                val harness = checkNotNull(session.harness)
+                val operation = when (job) {
+                    harness.login -> "provider-login"
+                    harness.signOut -> "provider-logout"
+                    else -> "provider-check"
+                }
                 execute(GuestCommand(operation, harness.distribution.name, T3Server.PORT.toString()))
             }
             Job.SERVE -> {
@@ -55,6 +65,7 @@ class HostRunner(private val runtime: CortexRuntime) {
             Job.LOGOUT -> execute(T3Server.logout)
             Job.LOGIN -> execute(Codex.login)
             Job.CHECK -> execute(Codex.checkLogin)
+            Job.CODEX_SIGN_OUT -> execute(Codex.signOut)
             Job.RUN -> execute(GuestCommand("run", input))
         }
         return exitStatus(job, code)

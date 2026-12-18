@@ -45,7 +45,7 @@ class HostService : Service() {
         val builder = Notification.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_status)
             .setContentTitle("Shellcase").setContentText(detail).setContentIntent(open)
             .setOngoing(true).setOnlyAlertOnce(true)
-        if (!sessions.busy || sessions.task?.canStop == true) {
+        if (sessions.canStopAll) {
             builder.addAction(Notification.Action.Builder(null, "Stop all", stop).build())
         }
         startForeground(1, builder.build())
@@ -54,7 +54,7 @@ class HostService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val action = intent?.action
         if (action == "STOP") {
-            sessions.stopAll()
+            if (sessions.canStopAll) sessions.stopAll()
             settle()
             return START_NOT_STICKY
         }

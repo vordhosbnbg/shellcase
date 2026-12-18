@@ -25,8 +25,17 @@ Claude Code and Antigravity share one 57 MB Node.js download for the provider cl
 
 - **Claude Code and Antigravity** require the local T3 server to be online during sign-in. Tap **Open browser**, complete the provider's instructions and return to Shellcase. If prompted, paste the code into the protected field and tap the send icon. If you hid the task, tap the in-progress row to reopen it. The sign-in window lasts up to five minutes. **Check sign-in** refreshes the default provider through T3. Manage additional accounts and explicitly disabled providers in T3 settings.
 - **Codex** uses the [login helper](../scripts/cortex-login.py) and can sign in with T3 stopped. After first sign-in, refresh providers in T3. Stop and start T3 after Codex writes its model cache to enable direct tools and hosted web search. The optional [Android guidance](agent-notes.md) applies only to Codex.
-- The [Shellcase provider client](../android/src/main/assets/provider.mjs) uses a short-lived session on loopback. Account checks request read access. Sign-in adds permission to manage providers. The app forwards the code to T3's provider flow with terminal echo off. It keeps passwords and authentication tokens out of command arguments. No T3 Connect account is required for local sign-in.
+- The [Shellcase provider client](../android/src/main/assets/provider.mjs) uses a short-lived session on loopback. Account checks request read access. Sign-in and sign-out also request permission to manage providers. The app forwards the code to T3's provider flow with terminal echo off. It keeps passwords and authentication tokens out of command arguments. No T3 Connect account is required for local sign-in.
 - The [launcher](../android/src/main/assets/shellcase) puts `codex`, `claude`, `agy` and `node` on the same PATH as T3. The Claude configuration directory is `~/.shellcase/claude-home`. T3 manages the Antigravity ACP profile. Shellcase leaves other T3 instances and provider settings alone.
+
+#### Sign out or uninstall
+
+Tap the installed harness on **Host**. Both actions ask for confirmation. **Sign out first** if you want to remove both the login and the CLI.
+
+- **Sign out** keeps the CLI installed. Stop T3 for Codex to clear the private CLI login. For Claude Code and Antigravity, keep T3 online so it can stop sessions using the login and sign out the default provider. Antigravity's separate terminal login stays unchanged.
+- **Uninstall** requires T3 to be stopped. It removes only the selected CLI. Projects, settings, saved sign-ins, T3 and shared dependencies such as Node.js stay on the phone. Reinstalling can reuse a saved login.
+
+Neither action disconnects T3 Connect or revokes paired clients.
 
 ### Connecting
 
@@ -83,7 +92,7 @@ For a new harness, add a `Harness` entry and wire its jobs into the runner, gues
 
 ## What has been tested
 
-A clean Gradle build, JVM tests and Android lint ran on JDK 17. The optional CLI tests use local binaries in disposable homes. They exercise the launchers with T3 pairing and restart, plus the Codex app-server environment rules.
+A clean Gradle build, JVM tests and Android lint ran on JDK 17. The installer tests cover removal and reinstallation with shared tools, account files and project symlinks. The optional CLI tests use disposable homes. They exercise T3 pairing and restart, Codex app-server environment rules and Codex logout with a test credential. A local T3 server signs out fixture CLIs for Claude Code and Antigravity.
 
 ```sh
 ./gradlew :android:assembleDebug :android:testDebugUnitTest :android:lintDebug

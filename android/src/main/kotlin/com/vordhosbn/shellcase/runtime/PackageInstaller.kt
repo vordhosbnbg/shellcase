@@ -6,6 +6,9 @@ import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.nio.file.Files
+import java.nio.file.LinkOption.NOFOLLOW_LINKS
+import java.nio.file.Path
+import java.nio.file.StandardCopyOption.ATOMIC_MOVE
 import java.security.MessageDigest
 import javax.net.ssl.HttpsURLConnection
 
@@ -28,6 +31,23 @@ class PackageInstaller(
     private val openDownload: (URL) -> HttpURLConnection = { it.openConnection() as HttpsURLConnection },
     private val unpack: (File, File, () -> Boolean) -> Unit = ::extractTarGzip
 ) {
+    /** Detach only the managed package. Its sibling account and project directories stay put. */
+    fun uninstall(tool: ToolPackage) {
+        val storage = workspace.storage.toPath()
+        require(tool.name.matches(Regex("[a-z][a-z0-9-]*")))
+        val target = storage.resolve(tool.name)
+        check(Files.isDirectory(storage, NOFOLLOW_LINKS) &&
+            Files.isDirectory(target, NOFOLLOW_LINKS) && tool.installed(workspace)) {
+            "Cannot find a managed ${tool.name} installation."
+        }
+        val stage = Files.createTempDirectory(storage, ".uninstall-")
+        try {
+            Files.move(target, stage.resolve("package"), ATOMIC_MOVE)
+        } finally {
+            removeTree(stage)
+        }
+    }
+
     fun install(
         tool: ToolPackage,
         report: (String) -> Unit,
@@ -72,10 +92,14 @@ class PackageInstaller(
             }
             return code
         } finally {
-            // Do not follow symlinks inside an interrupted extraction.
-            Files.walk(stage.toPath()).use { paths ->
-                paths.sorted(Comparator.reverseOrder()).forEach { Files.deleteIfExists(it) }
-            }
+            removeTree(stage.toPath())
+        }
+    }
+
+    private fun removeTree(directory: Path) {
+        // Files.walk does not follow symbolic links into projects or account directories.
+        Files.walk(directory).use { paths ->
+            paths.sorted(Comparator.reverseOrder()).forEach { Files.deleteIfExists(it) }
         }
     }
 

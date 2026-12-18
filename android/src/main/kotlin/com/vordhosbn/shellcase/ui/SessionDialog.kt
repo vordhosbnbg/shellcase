@@ -11,7 +11,6 @@ import com.vordhosbn.shellcase.HostSessions
 import com.vordhosbn.shellcase.Job
 import com.vordhosbn.shellcase.R
 import com.vordhosbn.shellcase.Session
-import com.vordhosbn.shellcase.harnesses.Harness
 
 class SessionDialog(activity: Activity, private val sessions: HostSessions) : Sheets(activity) {
     private var seen: Session? = null
@@ -27,8 +26,7 @@ class SessionDialog(activity: Activity, private val sessions: HostSessions) : Sh
 
     fun show(session: Session) {
         seen = session
-        val provider = Harness.entries.find { session.job == it.login || session.job == it.check || session.job == it.install }
-        val glyph = provider?.logo ?: when (session.job) {
+        val glyph = session.harness?.logo ?: when (session.job) {
             Job.PAIR -> R.drawable.ic_key
             Job.LINK, Job.STATUS, Job.LOGOUT -> R.drawable.ic_cloud
             Job.SETUP, Job.T3 -> R.drawable.ic_download

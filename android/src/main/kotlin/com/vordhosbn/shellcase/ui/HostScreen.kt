@@ -214,7 +214,9 @@ class HostScreen(
                     }
                     add(label(title, 32, ink, true), 6)
                     val action = if (state.running) {
-                        iconButton(R.drawable.ic_stop, "Stop server", true, server?.canStop == true) { server?.stop() }
+                        iconButton(R.drawable.ic_stop, "Stop server", true, server?.canStop == true && sessions.canStopAll) {
+                            server?.stop()
+                        }
                     } else {
                         iconButton(R.drawable.ic_start, "Start server", true, sessions.canStart(Job.SERVE)) { start(Job.SERVE) }
                     }

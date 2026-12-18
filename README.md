@@ -25,7 +25,7 @@ The Tools tab shows the Shellcase version and the Git revision of a debug build.
 
 - Shellcase builds the runtime and PTY from the [official Cortex submodule](vendor/cortex). A foreground service owns the server while the Android UI is closed.
 - The [T3 Code](https://github.com/pingdotgg/t3code) server listens on phone loopback. Use **Connect** for direct pairing or experimental T3 Connect linking.
-- Tap a harness on **Host** to install it or manage its sign-in. [Codex](https://github.com/openai/codex) uses device sign-in. [Claude Code](https://claude.com/product/claude-code) and [Antigravity](https://antigravity.google/) sign in through the local T3 server. See [harness setup](docs/android-host.md#harnesses).
+- Tap a harness on **Host** to install it, sign in, sign out or uninstall it. [Codex](https://github.com/openai/codex) uses device sign-in. [Claude Code](https://claude.com/product/claude-code) and [Antigravity](https://antigravity.google/) sign in through the local T3 server. See [harness setup](docs/android-host.md#harnesses).
 
 The phone hosts the workspace and runs commands without a PC or virtual machine. Using hosted models still requires an internet connection.
 

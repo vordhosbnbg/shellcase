@@ -76,6 +76,51 @@ class PackageInstallerTest {
         assertEquals(listOf(Codex.distribution), Harness.CODEX.packages(workspace))
     }
 
+    @Test fun uninstallAndReinstallOnlyChangeTheSelectedPackage() {
+        fun install(distribution: ToolPackage) {
+            val tool = distribution.copy(sha256 = digest)
+            assertEquals(0, installer(tool).install(tool, {}, { false }) { 0 })
+        }
+        val tools = listOf(T3Server.distribution, providerNode) + Harness.entries.map { it.distribution }
+        tools.forEach(::install)
+        val data = (listOf(workspace.projects) + tools.map { workspace.toolHome(it.name) }).map {
+            it.mkdir()
+            it.resolve("keep").apply { writeText("original") }
+        }
+        val before = workspace.storage.list()!!.toSet()
+        for (harness in Harness.entries) {
+            val tool = harness.distribution
+            val dir = workspace.storage.resolve(tool.name)
+            Files.createSymbolicLink(dir.resolve("link").toPath(), workspace.projects.toPath())
+            installer(tool).uninstall(tool)
+            assertEquals(before - tool.name, workspace.storage.list()!!.toSet())
+            assertEquals(listOf(tool), harness.packages(workspace))
+            assertTrue((tools - tool).all { it.installed(workspace) })
+            install(tool)
+            assertTrue(harness.packages(workspace).isEmpty())
+            data.forEach { assertEquals("original", it.readText()) }
+        }
+    }
+
+    @Test fun uninstallRejectsUnmanagedDirectoriesAndSymlinks() {
+        val tool = Codex.distribution
+        val installer = installer(tool)
+        val dir = workspace.storage.resolve(tool.name)
+        dir.mkdir()
+        assertThrows(IllegalStateException::class.java) { installer.uninstall(tool) }
+        assertTrue(dir.delete())
+        val keep = workspace.projects.resolve(tool.executable)
+        keep.parentFile!!.mkdirs()
+        keep.writeText("original")
+        Files.createSymbolicLink(dir.toPath(), workspace.projects.toPath())
+        assertThrows(IllegalStateException::class.java) { installer.uninstall(tool) }
+        assertThrows(IllegalArgumentException::class.java) {
+            installer.uninstall(tool.copy(name = "codex/../workspace"))
+        }
+        assertTrue(Files.isSymbolicLink(dir.toPath()))
+        assertEquals("original", keep.readText())
+    }
+
     @Test fun rejectUnexpectedContentBeforeUnpacking() {
         val installer = PackageInstaller(workspace, ::connection) { _, _, _ -> fail("Unverified archive") }
         val error = assertThrows(IllegalStateException::class.java) {

@@ -1,12 +1,12 @@
 #!/bin/bash
-# Invoked through ~/shellcase. Keep the two installs independent of account state.
+# Invoked through ~/shellcase. Keep installations independent of account state.
 set -eu
 case "$1" in
   t3) exec "$2/t3" --version ;;
   node) exec "$2/bin/node" --version ;;
   claude) exec "$2/claude" --version ;;
   antigravity) exec "$2/agy" --version ;;
-  provider-login|provider-check)
+  provider-login|provider-check|provider-logout)
     if [[ "$1" == provider-login && -t 0 ]]; then stty -echo; fi
     exec "$SC_DIR/node/bin/node" "$SHELLCASE_HOME/provider.mjs" "$1" "$2" "$3"
     ;;
@@ -34,6 +34,7 @@ case "$1" in
   logout) exec t3 connect logout --base-dir "$T3CODE_HOME" ;;
   login) exec python3 "$HOME/cortex-login.py" ;;
   check) exec codex login status ;;
+  codex-logout) exec "$SC_DIR/codex/bin/codex" logout ;;
   run) exec bash -c "$2" ;;
   *) exit 2 ;;
 esac

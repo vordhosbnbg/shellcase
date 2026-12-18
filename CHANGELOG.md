@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Sign out of Codex, Claude Code or Antigravity from **Host**. You can also uninstall each harness separately and keep your projects, settings and saved sign-ins.
 - The Online indicator now glows soft green when the T3 server is ready.
 - The new red-on-black Cutaway icon adapts to the Android launcher’s icon shape and themed colors.
 - Shellcase now uses the Android application ID `com.vordhosbn.shellcase`. Android installs this build alongside earlier versions. Keep the old app installed until you have copied any projects you need from its private workspace. Sign in again and grant permissions in the new app.

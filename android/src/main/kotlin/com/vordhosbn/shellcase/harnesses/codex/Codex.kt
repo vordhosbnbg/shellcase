@@ -17,6 +17,7 @@ object Codex {
     val scripts = listOf("cortex-login.py", "cortex-runtime.py")
     val login = GuestCommand("login")
     val checkLogin = GuestCommand("check")
+    val signOut = GuestCommand("codex-logout")
 
     private fun home(workspace: Workspace) = workspace.toolHome(distribution.name)
 
