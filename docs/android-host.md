@@ -39,6 +39,8 @@ Neither action disconnects T3 Connect or revokes paired clients.
 
 ### Connecting
 
+T3 clients see the phone's hostname by default. When Android reports `localhost`, Shellcase uses the [Android device name](https://developer.android.com/reference/android/provider/Settings.Global#DEVICE_NAME), then the model, then `Shellcase`. Restart the server after changing the phone's name. A custom name set in T3 takes priority. To restore the phone default, run `t3 environment name --reset` in **Tools → Run command**. Renaming leaves the environment ID and pairings intact.
+
 - **Direct pairing** works with a T3 client on the same phone. On **Connect**, tap the address to copy `http://127.0.0.1:39853` with its scheme. Tap **Create token** and enter the five-minute token and address in the client's environment settings. Treat the token like a password. Close and clear the result when done. A computer's loopback points back to the computer. The earlier [mutual TLS bridge](desktop.md) still targets the separate Cortex setup.
 - **T3 Connect** is experimental. Stop T3, tap **Connect → Link account** to open the headless [T3 Connect CLI](https://github.com/pingdotgg/t3code/blob/v0.1.16/apps/server/src/cli/connect.ts) and follow its account and tunnel prompts. Start the server afterward. Use **Check connection** to inspect the route. Stop the server before **Disconnect account**, which runs `t3 connect logout`. Linking and a working remote route are separate checks. Test the managed tunnel on real ARM hardware before relying on it. Shellcase never binds an unauthenticated listener on Wi-Fi.
 - **Codex sign-in** only authenticates the model provider. A client with a valid pairing can operate the environment independently of that login. Review and revoke clients in T3.

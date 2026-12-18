@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- T3 now uses the phone's hostname or Android device name by default. Names you set in T3 still take priority.
+
 ## 0.2.0 - 2026-12-18
 
 - Download the signed ARM64 APK and its SHA-256 checksum from GitHub Releases. GitHub Actions also provides separate test builds that may need a clean install to update.

@@ -42,6 +42,7 @@ class CortexRuntime(private val context: Context) {
         val home = workspace.home
         val env = Environment.buildEnvironment(context).toMutableList()
         env.add("SHELLCASE_HOME=${home.canonicalPath}")
+        env.add("SHELLCASE_PHONE_NAME=${PhoneName.read(context)}")
         // Cortex's emulator test settings for ARM binaries under Intel translation.
         if (Build.SUPPORTED_ABIS.first() == "x86_64") {
             env.addAll(listOf("OPENSSL_armcap=0", "GNUTLS_CPUID_OVERRIDE=0x1", "NETTLE_FAT_OVERRIDE=none"))

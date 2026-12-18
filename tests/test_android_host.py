@@ -46,6 +46,11 @@ class AndroidHostTest(unittest.TestCase):
             str(self.store / name) for name in ('workspace', 'codex-home', 't3-home')
         ])
 
+    def test_phone_name_is_passed_as_data(self):
+        name = "Alex's phone 📱 $(echo wrong)"
+        self.env['SHELLCASE_PHONE_NAME'] = name
+        self.assertEqual(name, self.invoke('run', 'printf "%s" "$T3CODE_ENVIRONMENT_LABEL"'))
+
     def test_harnesses_share_the_server_path_and_keep_accounts_outside_packages(self):
         for name in ('node/bin/node', 'claude/claude', 'antigravity/agy', 'codex/bin/codex'):
             self.stub(name)
@@ -276,3 +281,24 @@ for line in sys.stdin:
             self.assertTrue('http://127.0.0.1:' + port + '/pair#token=' in self.invoke('pair', port))
         with self.server(port) as (_, restarted):
             self.assertTrue(restarted == identity, 'T3 identity changed')
+
+    @unittest.skipUnless(os.environ.get('SHELLCASE_TEST_T3'), 'set SHELLCASE_TEST_T3')
+    def test_t3_phone_label_respects_rename_and_reset(self):
+        port = self.prepare_server()
+
+        def label():
+            with urllib.request.urlopen(f'http://127.0.0.1:{port}/.well-known/t3/environment', timeout=2) as r:
+                return json.load(r)['label']
+
+        self.env['SHELLCASE_PHONE_NAME'] = "Alex's phone 📱"
+        with self.server(port) as (_, identity):
+            self.assertEqual(label(), self.env['SHELLCASE_PHONE_NAME'])
+        self.invoke('run', 't3 environment name "My custom name"')
+        self.env['SHELLCASE_PHONE_NAME'] = 'Renamed phone'
+        with self.server(port) as (_, renamed):
+            self.assertEqual(identity, renamed)
+            self.assertEqual('My custom name', label())
+        self.invoke('run', 't3 environment name --reset')
+        with self.server(port) as (_, reset):
+            self.assertEqual(identity, reset)
+            self.assertEqual('Renamed phone', label())

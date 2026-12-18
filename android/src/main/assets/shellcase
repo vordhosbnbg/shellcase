@@ -4,6 +4,11 @@ set -eu
 umask 077
 export SC_DIR="$SHELLCASE_HOME/.shellcase"
 export T3CODE_HOME="$SC_DIR/t3-home" CODEX_HOME="$SC_DIR/codex-home" TMPDIR="$SC_DIR/tmp"
+# T3 uses this as its machine name when there is no explicit environment rename.
+if [[ -n "${SHELLCASE_PHONE_NAME:-}" ]]; then
+    export T3CODE_ENVIRONMENT_LABEL="$SHELLCASE_PHONE_NAME"
+    unset SHELLCASE_PHONE_NAME
+fi
 export CLAUDE_CONFIG_DIR="$SC_DIR/claude-home"
 # Keep the verified binaries stable. Credential data stays outside their install directories.
 export DISABLE_AUTOUPDATER=1 AGY_CLI_DISABLE_AUTO_UPDATE=true
