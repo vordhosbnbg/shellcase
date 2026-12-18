@@ -5,6 +5,7 @@ import android.app.AlertDialog
 import android.graphics.Typeface
 import android.view.Gravity
 import android.widget.*
+import dev.shellcase.host.BuildConfig
 import dev.shellcase.host.HostSessions
 import dev.shellcase.host.Job
 import dev.shellcase.host.R
@@ -179,7 +180,7 @@ class HostScreen(
             note("Review the Android notes before adding them to the user-level AGENTS.md in this Codex home.")
             action("Review agent notes", ready && !sessions.busy) { guideDialog() }
         }
-        body.note("Shellcase 0.1  /  Cortex 1.30.6  /  ARM64")
+        body.note("Shellcase ${BuildConfig.VERSION_NAME}  /  Cortex 1.30.6  /  ARM64")
     }
 
     private fun commandDialog() {
