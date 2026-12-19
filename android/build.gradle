@@ -43,20 +43,22 @@ def runtimeSources = tasks.register('runtimeSources', Sync) {
     into layout.buildDirectory.dir('runtime-sources')
 }
 
-def upstreamApk = rootProject.file('build/downloads/cortex.apk')
-def bootstrapFiles = ['bootstrap-arm64.tar.zst', 'libcortex-hook-arm64.so',
-                      'devpkgs-arm64.tar', 'runtimepkgs-arm64.tar']
+def cortexVersion = '1.30.8'
+def upstreamApk = rootProject.file("build/downloads/cortex-${cortexVersion}.apk")
+def bootstrapFiles = ['bootstrap-arm64.tar.zst', 'devpkgs-arm64.tar', 'runtimepkgs-arm64.tar']
+def ubuntuAssets = layout.buildDirectory.dir('ubuntu-assets')
+def hookAssets = layout.buildDirectory.dir('hook-assets')
 def prepareBootstrap = tasks.register('prepareBootstrap') {
-    def url = 'https://github.com/ssfuisu/cortex/releases/download/v1.30.6/Cortex-arm64-v8a-signed.apk'
-    def expected = 'd3906b320538a96ec1eca9c4eea55a9ecc82eca114a0ef4cb463f84490360252'
-    def output = layout.buildDirectory.dir('bootstrap')
+    def url = "https://github.com/ssfuisu/cortex/releases/download/v${cortexVersion}/Cortex-arm64-v8a-signed.apk"
+    def expected = '946790a29c60e720686fcd2f92bf996ce15527b1d3d846a79da2368bf508eff5'
     inputs.property('digest', expected)
-    outputs.dir(output)
+    inputs.property('archives', bootstrapFiles)
+    outputs.dir(ubuntuAssets)
     doLast {
         upstreamApk.parentFile.mkdirs()
         if (!upstreamApk.exists()) {
             if (gradle.startParameter.offline) throw new GradleException("Missing ${upstreamApk}")
-            def part = new File(upstreamApk.parentFile, 'cortex.apk.part')
+            def part = new File(upstreamApk.parentFile, upstreamApk.name + '.part')
             new URI(url).toURL().withInputStream { input -> part.withOutputStream { it << input } }
             java.nio.file.Files.move(part.toPath(), upstreamApk.toPath())
         }
@@ -66,7 +68,7 @@ def prepareBootstrap = tasks.register('prepareBootstrap') {
             bootstrapFiles.each { name ->
                 def entry = zip.getEntry("assets/${name}")
                 zip.getInputStream(entry).withCloseable { input ->
-                    new File(output.get().asFile, name).withOutputStream { it << input }
+                    new File(ubuntuAssets.get().asFile, name).withOutputStream { it << input }
                 }
             }
         }
@@ -111,6 +113,7 @@ android {
         targetSdk 35
         versionCode appVersion.versionCode.toInteger()
         versionName appVersion.versionName
+        buildConfigField 'String', 'CORTEX_VERSION', "\"${cortexVersion}\""
         ndk { abiFilters 'arm64-v8a' }
         externalNativeBuild {
             cmake {
@@ -142,9 +145,26 @@ android {
     sourceSets.main {
         res.srcDir vectorRes
         java.srcDir layout.buildDirectory.dir('runtime-sources')
-        assets.srcDirs += [new File(cortex, 'assets'), layout.buildDirectory.dir('bootstrap').get().asFile,
+        assets.srcDirs += [new File(cortex, 'assets'), ubuntuAssets.get().asFile, hookAssets.get().asFile,
                            layout.buildDirectory.dir('host-assets').get().asFile]
     }
 }
-tasks.named('preBuild') { dependsOn runtimeSources, prepareBootstrap, hostAssets, compileVectors }
+
+// The Ubuntu hook runs under glibc. The Android CMake targets use Bionic.
+def buildCortexHook = tasks.register('buildCortexHook', Exec) {
+    dependsOn prepareBootstrap
+    def script = rootProject.file('scripts/build-cortex-hook.sh')
+    def ndk = androidComponents.sdkComponents.sdkDirectory.get().dir("ndk/${android.ndkVersion}")
+    def hook = hookAssets.get().file('libcortex-hook-arm64.so').asFile
+    inputs.property('ndkVersion', android.ndkVersion)
+    inputs.files(script, rootProject.file('vendor/cortex/scripts/build-gosys.sh'),
+            ubuntuAssets.get().file('bootstrap-arm64.tar.zst'), ubuntuAssets.get().file('devpkgs-arm64.tar'))
+    inputs.files(fileTree(new File(cortex, 'cpp')) {
+        include 'cortex-hook.c', 'exec_sites.h', 'hook/**', 'gosys/**'
+        exclude 'gosys/gosys_blob.h'
+    }).withPathSensitivity(PathSensitivity.RELATIVE)
+    outputs.file(hook)
+    commandLine 'bash', script, ndk.asFile, ubuntuAssets.get().asFile, hook
+}
+tasks.named('preBuild') { dependsOn runtimeSources, buildCortexHook, hostAssets, compileVectors }
 dependencies { testImplementation 'junit:junit:4.13.2' }

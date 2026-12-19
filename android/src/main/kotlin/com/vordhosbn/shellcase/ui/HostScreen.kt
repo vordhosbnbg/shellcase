@@ -228,8 +228,8 @@ class HostScreen(
         if (!state.running && server != null && server.status != "Stopped") body.note(server.status)
         body.section("ENVIRONMENT")
         if (ready) {
-            body.item(R.drawable.ic_ubuntu, "Ubuntu", "Cortex 1.30.6 · ARM64", R.drawable.ic_check,
-                description = "Ubuntu ready, Cortex 1.30.6, ARM64")
+            body.item(R.drawable.ic_ubuntu, "Ubuntu", "Cortex ${BuildConfig.CORTEX_VERSION} · ARM64", R.drawable.ic_check,
+                description = "Ubuntu ready, Cortex ${BuildConfig.CORTEX_VERSION}, ARM64")
             val path = workspace.projects.canonicalPath
             body.item(R.drawable.ic_folder, "Workspace", "~/.shellcase/workspace", R.drawable.ic_copy,
                 description = "Copy full workspace path, $path") { copy("workspace path", path) }
@@ -290,7 +290,7 @@ class HostScreen(
 
         body.section("ABOUT")
         body.value(R.drawable.ic_info, "Shellcase", BuildConfig.VERSION_NAME)
-        body.value(R.drawable.ic_layers, "Cortex", "1.30.6")
+        body.value(R.drawable.ic_layers, "Cortex", BuildConfig.CORTEX_VERSION)
         if (T3Server.distribution.installed(workspace)) body.value(R.drawable.ic_server, "T3 server", T3Server.VERSION)
     }
 }

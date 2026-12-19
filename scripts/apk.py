@@ -86,6 +86,11 @@ def package(mode):
     version, code = props["versionName"], props["versionCode"]
     inspect_apk(RELEASE, version, code)
     if mode == "ci":
+        hook = Path("android/build/hook-assets/libcortex-hook-arm64.so")
+        for candidate in (DEBUG, RELEASE):
+            with zipfile.ZipFile(candidate) as archive:
+                if archive.read(f"assets/{hook.name}") != hook.read_bytes():
+                    raise ValueError(f"{candidate} does not contain the source-built Cortex hook")
         revision = subprocess.check_output(["git", "rev-parse", "--short=7", "HEAD"], text=True).strip()
         name = f"{version}+g{revision}"
         inspect_apk(DEBUG, name, code, test=True)

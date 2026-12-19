@@ -1,3 +1,4 @@
 [submodule "vendor/cortex"]
 	path = vendor/cortex
-	url = https://github.com/ssfuisu/cortex.git
+	url = https://github.com/vordhosbnbg/cortex.git
+	branch = fix/dynamic-go-syscalls

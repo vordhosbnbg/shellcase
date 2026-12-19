@@ -28,6 +28,8 @@ class CortexRuntime(private val context: Context) {
             }
         } else {
             BootstrapManager.updateInstalledSystem(context)
+            // Hook releases can change without an Ubuntu bootstrap version bump.
+            BootstrapManager.ensureHookLibrary(context, Environment.getCortexRoot(context))
         }
         if (install) {
             report("Configuring Ubuntu packages…")

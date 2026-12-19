@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fixed Bash launches in Antigravity 1.6.0 with a patched Cortex 1.30.8 runtime. Existing Ubuntu installations pick up the new hook without reinstalling.
 - T3 now uses the phone's hostname or Android device name by default. Names you set in T3 still take priority.
 
 ## 0.2.0 - 2026-12-18
