@@ -15,6 +15,7 @@ import android.widget.*
 import com.vordhosbn.shellcase.Job
 import com.vordhosbn.shellcase.R
 import com.vordhosbn.shellcase.harnesses.codex.Codex
+import com.vordhosbn.shellcase.server.DirectRoute
 import com.vordhosbn.shellcase.tools.AndroidAccess
 import com.vordhosbn.shellcase.workspace.Workspace
 
@@ -137,6 +138,21 @@ class HostDialogs(
             }
         }.onFailure { message(it.message.orEmpty()) }
     }
+
+    internal fun share(route: DirectRoute, previous: DirectRoute?, confirm: () -> Unit) =
+        sheet("Share over ${route.transport.label}?", R.drawable.ic_alert) { dialog ->
+            note(route.url)
+            note(if (route.transport == DirectRoute.Transport.WIFI)
+                "Direct access uses unencrypted HTTP. Others on this network could read tokens, commands and files. Only share on trusted Wi-Fi."
+            else "Direct access uses HTTP and relies on your VPN for encryption. Only share on a trusted VPN that allows incoming connections.")
+            if (previous != null) note("Switching will disconnect clients using ${previous.host}.")
+            note("Paired clients can connect immediately. Sharing continues until you stop it, the network changes or T3 stops.")
+            button("Start sharing", R.drawable.ic_link) {
+                dialog.dismiss()
+                confirm()
+            }
+            button("Cancel", primary = false) { dialog.dismiss() }
+        }
 
     fun disconnect() = sheet("Disconnect account?", R.drawable.ic_unlink) { dialog ->
         note("This disables remote access through T3 Connect and clears the T3 account authorization for this environment.")

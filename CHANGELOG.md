@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Choose **This device**, a private Wi-Fi address or a VPN address for direct T3 pairing. Stop sharing from Shellcase or its notification without restarting T3. Sharing turns off when the selected network or address disappears.
 - Fixed Bash launches in Antigravity 1.6.0 with a patched Cortex 1.30.8 runtime. Existing Ubuntu installations pick up the new hook without reinstalling.
 - T3 now uses the phone's hostname or Android device name by default. Names you set in T3 still take priority.
 

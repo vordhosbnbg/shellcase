@@ -104,10 +104,12 @@ class AndroidHostTest(unittest.TestCase):
         self.assertEqual(self.invoke('link').splitlines(), ['connect', 'link', '--headless', *base])
         for action in ('status', 'logout'):
             self.assertEqual(self.invoke(action).splitlines(), ['connect', action, *base])
-        self.assertEqual(self.invoke('pair', '39500').splitlines(), [
-            'auth', 'pairing', 'create', *base, '--ttl', '5m', '--label', 'Shellcase',
-            '--base-url', 'http://127.0.0.1:39500'
-        ])
+        for host in ('127.0.0.1', '192.168.1.5', '10.0.0.6'):
+            url = f'http://{host}:39500'
+            self.assertEqual(self.invoke('pair', url).splitlines(), [
+                'auth', 'pairing', 'create', *base, '--ttl', '5m', '--label', 'Shellcase',
+                '--base-url', url
+            ])
 
     @contextmanager
     def provider_server(self):
@@ -278,7 +280,9 @@ for line in sys.stdin:
         port = self.prepare_server()
         with self.server(port) as (_, identity):
             # Do not place the one-use token in failure reports.
-            self.assertTrue('http://127.0.0.1:' + port + '/pair#token=' in self.invoke('pair', port))
+            for host in ('127.0.0.1', '192.168.1.5', '10.0.0.6'):
+                url = f'http://{host}:{port}'
+                self.assertTrue(url + '/pair#token=' in self.invoke('pair', url))
         with self.server(port) as (_, restarted):
             self.assertTrue(restarted == identity, 'T3 identity changed')
 

@@ -48,8 +48,10 @@ class WorkspaceTest {
         assertArrayEquals(arrayOf("-l", "$home/shellcase", "bash", "$home/host.sh", "run", input),
             GuestCommand("run", input).arguments(home))
         assertEquals("http://127.0.0.1:39853", T3Server.ADDRESS)
-        assertEquals("39853", T3Server.pair.argument)
-        assertEquals(T3Server.serve.argument, T3Server.pair.argument)
+        assertEquals("39853", T3Server.serve.argument)
+        for (url in listOf(T3Server.ADDRESS, "http://192.168.1.5:39853", "http://10.0.0.6:39853")) {
+            assertEquals(url, T3Server.pair(url).argument)
+        }
     }
 
     @Test fun detectExistingToolsAndModelCacheInPlace() {

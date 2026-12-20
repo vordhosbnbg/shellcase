@@ -14,6 +14,8 @@ import com.vordhosbn.shellcase.HostSessions
 import com.vordhosbn.shellcase.Job
 import com.vordhosbn.shellcase.R
 import com.vordhosbn.shellcase.Session
+import com.vordhosbn.shellcase.server.DirectRoute
+import com.vordhosbn.shellcase.server.DirectSharing
 import com.vordhosbn.shellcase.server.T3Server
 import com.vordhosbn.shellcase.tools.AndroidAccess
 import com.vordhosbn.shellcase.workspace.Workspace
@@ -43,7 +45,8 @@ class HostScreen(
 
     private data class State(
         val page: Int, val status: String?, val running: Boolean, val online: Boolean,
-        val task: Session?, val busy: Boolean, val filesAllowed: Boolean
+        val task: Session?, val busy: Boolean, val filesAllowed: Boolean,
+        val sharing: DirectSharing.State?
     )
 
     val root = column()
@@ -80,7 +83,7 @@ class HostScreen(
 
     fun refresh(force: Boolean = false) {
         val state = State(page, sessions.server?.status, sessions.running, sessions.server?.online == true,
-            sessions.task, sessions.busy, AndroidAccess.sharedFilesAllowed)
+            sessions.task, sessions.busy, AndroidAccess.sharedFilesAllowed, sessions.sharing?.state)
         if (force || state != lastState) {
             if (state.page != lastState?.page) renderNavigation()
             lastState = state
@@ -215,7 +218,7 @@ class HostScreen(
                     add(label(title, 32, ink, true), 6)
                     val action = if (state.running) {
                         iconButton(R.drawable.ic_stop, "Stop server", true, server?.canStop == true && sessions.canStopAll) {
-                            server?.stop()
+                            sessions.stopServer()
                         }
                     } else {
                         iconButton(R.drawable.ic_start, "Start server", true, sessions.canStart(Job.SERVE)) { start(Job.SERVE) }
@@ -225,6 +228,7 @@ class HostScreen(
             }
         }
         if (installed) feature.address()
+        state.sharing?.active?.let { stopSharingRow(it) }
         if (!state.running && server != null && server.status != "Stopped") body.note(server.status)
         body.section("ENVIRONMENT")
         if (ready) {
@@ -245,13 +249,30 @@ class HostScreen(
 
     private fun connectPage(state: State) {
         val installed = T3Server.distribution.installed(workspace)
+        val sharing = state.sharing
+        val url = sessions.pairingUrl
         feature(R.drawable.art_network) {
-            featureTitle("Direct pairing", "This phone · 5 min")
+            featureTitle("Direct pairing", "Single use · 5 min")
             button("Create token", R.drawable.ic_key, sessions.canStart(Job.PAIR),
-                compact = true, description = "Create 5-minute token") { start(Job.PAIR) }
-        }.address()
-        body.note(if (state.online) "Use the token once in T3 Code. Anyone who has it can pair."
-            else "Start the server on Host to create a pairing token.")
+                compact = true, description = "Create 5-minute token") {
+                if (url != null && url == sessions.pairingUrl) launch(Job.PAIR, url)
+            }
+        }.apply {
+            directOption(null, sharing)
+            sharing?.available?.forEach { directOption(it, sharing) }
+        }
+        sharing?.active?.let { stopSharingRow(it) }
+        body.note(when {
+            !state.online -> "Start the server on Host to choose a network and create a token."
+            sharing?.notice != null -> sharing.notice
+            sharing?.starting != null -> "Starting direct access…"
+            sharing?.active?.transport == DirectRoute.Transport.WIFI &&
+                sharing.available.any { it.transport == DirectRoute.Transport.VPN } ->
+                "Sharing stays on after the token expires. If your VPN blocks Wi-Fi access, try the VPN address."
+            sharing?.active != null -> "Tap the checked address to copy it. Sharing stays on after the token expires."
+            sharing?.available.isNullOrEmpty() -> "Only this device is available. Join a private Wi-Fi network or VPN to share."
+            else -> "Choose an address, then create a token. Anyone with the token can pair."
+        })
         body.section("T3 CONNECT")
         body.item(R.drawable.ic_cloud, "Link account", "Remote access · Experimental", R.drawable.ic_arrow,
             installed && sessions.canStart(Job.LINK)) { start(Job.LINK) }
@@ -264,6 +285,57 @@ class HostScreen(
             state.running -> "Stop the server to link or disconnect an account."
             else -> "Link your T3 account, then start the server. T3 may ask to download the tunnel software."
         })
+    }
+
+    private fun LinearLayout.directOption(route: DirectRoute?, access: DirectSharing.State?) {
+        val selected = access?.starting == null && route == access?.active
+        val pending = route != null && access?.starting == route
+        val url = route?.url ?: T3Server.ADDRESS
+        val title = route?.transport?.label ?: "This device"
+        val glyph = when (route?.transport) {
+            DirectRoute.Transport.WIFI -> R.drawable.ic_wifi
+            DirectRoute.Transport.VPN -> R.drawable.ic_lock
+            null -> R.drawable.ic_phone
+        }
+        divider()
+        add(row()).apply {
+            minimumHeight = dp(64)
+            setPadding(dp(16), dp(10), dp(16), dp(10))
+            add(icon(glyph, 22, if (selected) accent else muted))
+            add(column(), weight = 1f, start = 13).apply {
+                add(label(title, 16, ink, selected))
+                add(label(url.removePrefix("http://"), 13, muted), 3).apply {
+                    typeface = Typeface.MONOSPACE
+                    maxLines = 1
+                    setAutoSizeTextTypeUniformWithConfiguration(10, 13, 1, TypedValue.COMPLEX_UNIT_SP)
+                }
+            }
+            if (selected) add(icon(R.drawable.ic_check, 18, accent), start = 6)
+            add(icon(if (selected) R.drawable.ic_copy else R.drawable.ic_arrow, 19), start = 12)
+            isSelected = selected
+            val name = when {
+                selected -> "Copy server address, $url, $title"
+                route == null -> "This device only, stop sharing"
+                else -> "Share over $title, ${route.host}"
+            }
+            control(name, !pending) {
+                val sharing = sessions.sharing
+                when {
+                    selected -> copy("server address", url)
+                    route == null -> sharing?.stop()
+                    sharing != null -> dialogs.share(route, sharing.state.active) {
+                        if (sessions.server?.online == true && sessions.sharing === sharing &&
+                            route in sharing.state.available) sharing.select(route)
+                        else message("That network is no longer available.")
+                    }
+                }
+            }
+        }
+    }
+
+    private fun stopSharingRow(route: DirectRoute) {
+        body.item(R.drawable.ic_unlink, "Stop sharing", "${route.transport.label} · ${route.host}",
+            description = "Stop sharing, ${route.host}") { sessions.sharing?.stop() }
     }
 
     private fun toolsPage(state: State) {

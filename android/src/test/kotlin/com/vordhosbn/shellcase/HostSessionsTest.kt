@@ -2,7 +2,10 @@ package com.vordhosbn.shellcase
 
 import com.vordhosbn.shellcase.harnesses.Harness
 import com.vordhosbn.shellcase.runtime.GuestProcess
+import com.vordhosbn.shellcase.server.DirectRoute
+import com.vordhosbn.shellcase.server.DirectSharing
 import com.vordhosbn.shellcase.server.T3Server
+import java.net.InetAddress
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -47,6 +50,52 @@ class HostSessionsTest {
         server.finish("Exited with code 1")
         assertEquals("Stopped", server.status)
         assertTrue(sessions.canStart(Job.SERVE))
+    }
+
+    @Test fun pairingWaitsForListenerAndServerStopClosesIt() {
+        val server = requireNotNull(sessions.start(Job.SERVE))
+        server.run({ Process() }) {
+            server.updateHealth(T3Server.Health.ONLINE)
+            assertEquals(T3Server.ADDRESS, sessions.pairingUrl)
+            lateinit var result: (Boolean) -> Unit
+            var closed = false
+            val sharing = DirectSharing({ _, report ->
+                result = report
+                AutoCloseable { closed = true }
+            }, sessions::discardPairing)
+            sessions.sharing = sharing
+            val route = requireNotNull(DirectRoute.privateAddress(1, "wlan0", DirectRoute.Transport.WIFI,
+                InetAddress.getByName("192.168.1.5")))
+            sharing.update(listOf(route))
+            val local = requireNotNull(sessions.start(Job.PAIR, T3Server.ADDRESS))
+            local.run({ Process("old link") }) {}
+            local.finish("Completed")
+            sharing.select(route)
+            assertNull(sessions.task)
+            assertEquals("", local.output)
+            assertNull(sessions.start(Job.PAIR, T3Server.ADDRESS))
+            result(true)
+            assertEquals(route.url, sessions.pairingUrl)
+            assertTrue(sessions.canStart(Job.PAIR))
+            assertNull(sessions.start(Job.PAIR, T3Server.ADDRESS))
+            val remote = requireNotNull(sessions.start(Job.PAIR, route.url))
+            val process = Process()
+            remote.run({ process }) { sharing.update(emptyList()) }
+            assertTrue(process.stopped)
+            assertTrue(remote.cancelled)
+            remote.finish("Stopped")
+            assertTrue(closed)
+            assertNull(sessions.start(Job.PAIR, route.url))
+            assertEquals(T3Server.ADDRESS, sessions.pairingUrl)
+
+            sharing.update(listOf(route))
+            closed = false
+            sharing.select(route)
+            result(true)
+            sessions.stopServer()
+            assertTrue(closed)
+            assertNull(sessions.pairingUrl)
+        }
     }
 
     @Test fun providerAccountsRequireAnOnlineServer() {

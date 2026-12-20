@@ -8,6 +8,7 @@ import android.os.Handler
 import android.os.Looper
 import com.vordhosbn.shellcase.runtime.CortexRuntime
 import com.vordhosbn.shellcase.runtime.NetworkDns
+import com.vordhosbn.shellcase.server.SharingNetworks
 import com.vordhosbn.shellcase.server.T3Server
 import kotlin.concurrent.thread
 
@@ -26,6 +27,7 @@ class HostService : Service() {
     private val runtime by lazy { CortexRuntime(this) }
     private val runner by lazy { HostRunner(runtime) }
     private lateinit var dns: NetworkDns
+    private var networks: SharingNetworks? = null
 
     override fun onBind(intent: Intent?) = null
 
@@ -41,10 +43,20 @@ class HostService : Service() {
         val open = PendingIntent.getActivity(this, 0,
             Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), flags)
         val stop = PendingIntent.getService(this, 1, Intent(this, HostService::class.java).setAction("STOP"), flags)
-        val detail = if (sessions.busy) sessions.task!!.job.title else "T3 · ${sessions.server?.status}"
+        val active = sessions.sharing?.state?.active
+        val detail = when {
+            active != null -> "Sharing T3 · ${active.transport.label} · ${active.host}"
+            sessions.busy -> sessions.task!!.job.title
+            else -> "T3 · ${sessions.server?.status}"
+        }
         val builder = Notification.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_status)
             .setContentTitle("Shellcase").setContentText(detail).setContentIntent(open)
             .setOngoing(true).setOnlyAlertOnce(true)
+        if (active != null) {
+            val stopSharing = PendingIntent.getService(this, 2,
+                Intent(this, HostService::class.java).setAction("STOP_SHARING"), flags)
+            builder.addAction(Notification.Action.Builder(null, "Stop sharing", stopSharing).build())
+        }
         if (sessions.canStopAll) {
             builder.addAction(Notification.Action.Builder(null, "Stop all", stop).build())
         }
@@ -53,18 +65,19 @@ class HostService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val action = intent?.action
-        if (action == "STOP") {
-            if (sessions.canStopAll) sessions.stopAll()
+        if (action == "STOP" || action == "STOP_SHARING") {
+            if (action == "STOP_SHARING") sessions.sharing?.stop()
+            else if (sessions.canStopAll) sessions.stopAll()
             settle()
             return START_NOT_STICKY
         }
         val job = Job.entries.find { it.name == action }
-        val session = job?.let(sessions::start)
+        val input = intent?.getStringExtra("input").orEmpty()
+        val session = job?.let { sessions.start(it, input) }
         if (session == null) {
             settle()
             return START_NOT_STICKY
         }
-        val input = intent?.getStringExtra("input").orEmpty()
         notifyState()
         thread(name = "Shellcase-${job.name}") {
             val result = try {
@@ -74,6 +87,8 @@ class HostService : Service() {
             }
             main.post {
                 session.finish(result)
+                if (job == Job.SERVE) stopWatching()
+                if (job == Job.PAIR && session.cancelled) sessions.clear(session)
                 // A code can be needed after the command exits. Expire the result after five minutes.
                 main.postDelayed({ sessions.clear(session) }, 300_000)
                 settle()
@@ -91,11 +106,28 @@ class HostService : Service() {
                 main.post {
                     if (sessions.server === session && session.active) {
                         session.updateHealth(health)
+                        if (!session.online) stopWatching()
+                        else if (networks == null) {
+                            networks = SharingNetworks(getSystemService(ConnectivityManager::class.java),
+                                main, ::sharingChanged)
+                            sessions.sharing = networks?.sharing
+                        }
                         notifyState()
                     }
                 }
             }
         }
+    }
+
+    private fun sharingChanged() {
+        sessions.discardPairing()
+        if (sessions.running && sessions.sharing != null) notifyState()
+    }
+
+    private fun stopWatching() {
+        sessions.sharing = null
+        networks?.close()
+        networks = null
     }
 
     private fun settle() {
@@ -107,6 +139,7 @@ class HostService : Service() {
     }
 
     override fun onDestroy() {
+        stopWatching()
         dns.close()
         sessions.stopAll()
         super.onDestroy()

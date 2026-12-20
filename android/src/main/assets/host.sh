@@ -28,7 +28,7 @@ case "$1" in
     fi
     exec python3 "$HOME/cortex-runtime.py" --port "$2" "${opts[@]}"
     ;;
-  pair) exec t3 auth pairing create --base-dir "$T3CODE_HOME" --ttl 5m --label Shellcase --base-url "http://127.0.0.1:$2" ;;
+  pair) exec t3 auth pairing create --base-dir "$T3CODE_HOME" --ttl 5m --label Shellcase --base-url "$2" ;;
   link) exec t3 connect link --headless --base-dir "$T3CODE_HOME" ;;
   status) exec t3 connect status --base-dir "$T3CODE_HOME" ;;
   logout) exec t3 connect logout --base-dir "$T3CODE_HOME" ;;

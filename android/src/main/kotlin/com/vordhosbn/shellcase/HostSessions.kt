@@ -2,6 +2,7 @@ package com.vordhosbn.shellcase
 
 import com.vordhosbn.shellcase.harnesses.Harness
 import com.vordhosbn.shellcase.runtime.GuestProcess
+import com.vordhosbn.shellcase.server.DirectSharing
 import com.vordhosbn.shellcase.server.T3Server
 
 /** Stable service intent names. Guest commands are selected only by HostRunner. */
@@ -42,16 +43,23 @@ class HostSessions {
         private set
     var task: Session? = null
         private set
+    internal var sharing: DirectSharing? = null
+    internal val pairingUrl get() = if (server?.online == true) {
+        val access = sharing
+        if (access == null) T3Server.ADDRESS else access.state.pairingUrl
+    } else null
     val busy get() = task?.done == false
     val running get() = server?.done == false
     // Keep T3 alive while its provider is finishing a sign-out.
     val canStopAll get() = !busy || task?.canStop == true
 
     fun canStart(job: Job): Boolean = !busy && !(running && job.requiresStoppedServer) &&
-        (!job.requiresOnline || server?.online == true)
+        (!job.requiresOnline || server?.online == true) && (job != Job.PAIR || pairingUrl != null)
 
-    fun start(job: Job): Session? {
+    fun start(job: Job, input: String = ""): Session? {
         if (!canStart(job)) return null
+        // The network may have changed between the tap and delivery of the service intent.
+        if (job == Job.PAIR && input != pairingUrl) return null
         val session = Session(job)
         if (job == Job.SERVE) server = session else task = session
         return session
@@ -64,9 +72,19 @@ class HostSessions {
         if (task === session) task = null
     }
 
+    internal fun discardPairing() {
+        val pairing = task?.takeIf { it.job == Job.PAIR } ?: return
+        if (pairing.done) clear(pairing) else pairing.stop()
+    }
+
+    fun stopServer() {
+        sharing?.stop()
+        server?.stop()
+    }
+
     fun stopAll() {
         task?.stop()
-        server?.stop()
+        stopServer()
     }
 }
 

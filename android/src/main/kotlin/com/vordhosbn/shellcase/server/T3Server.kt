@@ -21,7 +21,7 @@ object T3Server {
         executable = "t3"
     )
     val serve = GuestCommand("serve", PORT.toString())
-    val pair = GuestCommand("pair", PORT.toString())
+    fun pair(baseUrl: String) = GuestCommand("pair", baseUrl)
     val link = GuestCommand("link")
     val status = GuestCommand("status")
     val logout = GuestCommand("logout")

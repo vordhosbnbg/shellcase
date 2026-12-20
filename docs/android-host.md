@@ -43,9 +43,20 @@ Neither action disconnects T3 Connect or revokes paired clients.
 
 T3 clients see the phone's hostname by default. When Android reports `localhost`, Shellcase uses the [Android device name](https://developer.android.com/reference/android/provider/Settings.Global#DEVICE_NAME), then the model, then `Shellcase`. Restart the server after changing the phone's name. A custom name set in T3 takes priority. To restore the phone default, run `t3 environment name --reset` in **Tools → Run command**. Renaming leaves the environment ID and pairings intact.
 
-- **Direct pairing** works with a T3 client on the same phone. On **Connect**, tap the address to copy `http://127.0.0.1:39853` with its scheme. Tap **Create token** and enter the five-minute token and address in the client's environment settings. Treat the token like a password. Close and clear the result when done. A computer's loopback points back to the computer. The earlier [mutual TLS bridge](desktop.md) still targets the separate Cortex setup.
-- **T3 Connect** is experimental. Stop T3, tap **Connect → Link account** to open the headless [T3 Connect CLI](https://github.com/pingdotgg/t3code/blob/v0.1.16/apps/server/src/cli/connect.ts) and follow its account and tunnel prompts. Start the server afterward. Use **Check connection** to inspect the route. Stop the server before **Disconnect account**, which runs `t3 connect logout`. Linking and a working remote route are separate checks. Test the managed tunnel on real ARM hardware before relying on it. Shellcase never binds an unauthenticated listener on Wi-Fi.
+- **[Direct pairing](#direct-pairing)** works on the phone or over a trusted Wi-Fi network or VPN. It does not need a T3 Connect account or tunnel slot.
+- **T3 Connect** is experimental. Stop T3, tap **Connect → Link account** to open the headless [T3 Connect CLI](https://github.com/pingdotgg/t3code/blob/v0.1.16/apps/server/src/cli/connect.ts) and follow its account and tunnel prompts. Start the server afterward. Use **Check connection** to inspect the route. Stop the server before **Disconnect account**, which runs `t3 connect logout`. Linking and a working remote route are separate checks.
 - **Codex sign-in** only authenticates the model provider. A client with a valid pairing can operate the environment independently of that login. Review and revoke clients in T3.
+
+#### Direct pairing
+
+1. Start T3 and open **Connect**. **This device** is the default on every start. Its address, `http://127.0.0.1:39853`, works on the phone itself.
+2. For another device, select the phone's Wi-Fi or VPN address and tap **Start sharing**. **Direct traffic uses plain HTTP.** Anyone who can monitor that traffic could read credentials, commands and files. Only use trusted networks. A VPN must carry and encrypt the traffic and allow connections to the phone.
+3. Tap the checked row to copy the full address. Tap **Create token**, then enter the address and single-use token in the [T3 client's environment settings](https://github.com/pingdotgg/t3code/blob/v0.1.16/docs/user/remote-access.md#pair-over-a-lan-or-private-network). Keep the token private and clear the result when done. For an already paired environment, add the new address as a route.
+4. Tap **Stop sharing** on **Host**, **Connect** or the notification to disconnect clients using the shared address. Local clients and T3 Connect keep working. Stopping sharing does not revoke clients or invalidate unredeemed tokens.
+
+The token expires after five minutes. **Sharing stays on** until you stop it, switch addresses, lose the selected network or address, or stop T3. If the network returns, select it again. Shellcase forwards one selected address to the same loopback server and never listens on all addresses.
+
+Shellcase lists private IPv4 addresses Android reports for Wi-Fi and VPN, including `100.64.0.0/10` on VPNs. It skips ambiguous addresses shared by multiple networks. If the VPN routes your local subnet through its tunnel, try the VPN address even when both devices are on the same LAN. Also check Wi-Fi client isolation and VPN access rules for TCP port 39853. The [mutual TLS bridge](desktop.md) is only for the earlier standalone Cortex setup.
 
 ### Troubleshooting T3 Connect
 
@@ -83,7 +94,7 @@ The [Android host](../android/src/main/kotlin/com/vordhosbn/shellcase) is one Gr
 | Package | Responsibility |
 | --- | --- |
 | [runtime](../android/src/main/kotlin/com/vordhosbn/shellcase/runtime) | Boot Ubuntu, refresh DNS on network changes, open a terminal process and stage verified tool downloads. This is the only Shellcase package that imports Cortex. |
-| [server](../android/src/main/kotlin/com/vordhosbn/shellcase/server/T3Server.kt) | Pin [T3 0.1.16](https://github.com/pingdotgg/t3code/releases/tag/v0.1.16), start the loopback server, probe its local descriptor and define direct pairing and T3 Connect commands. |
+| [server](../android/src/main/kotlin/com/vordhosbn/shellcase/server) | Pin [T3 0.1.16](https://github.com/pingdotgg/t3code/releases/tag/v0.1.16), start and monitor the loopback server, manage optional forwarding to it, and define pairing and T3 Connect commands. |
 | [harnesses](../android/src/main/kotlin/com/vordhosbn/shellcase/harnesses/Harness.kt) | Define harnesses, pinned downloads, the shared Node dependency and account actions. |
 | [harnesses/codex](../android/src/main/kotlin/com/vordhosbn/shellcase/harnesses/codex) | Pin [Codex 0.178.0](https://www.npmjs.com/package/@openai/codex/v/0.178.0-linux-arm64), define sign-in commands, detect the model cache and manage the optional agent notes. |
 | [workspace](../android/src/main/kotlin/com/vordhosbn/shellcase/workspace/Workspace.kt) | Locate projects and tool homes under `~/.shellcase`. Refresh the managed scripts without overwriting projects or credentials. |
@@ -102,10 +113,22 @@ For a new harness, add a `Harness` entry and wire its jobs into the runner, gues
 
 A clean Gradle build, JVM tests and Android lint ran on JDK 17. The installer tests cover removal and reinstallation with shared tools, account files and project symlinks. The optional CLI tests use disposable homes. They exercise T3 pairing and restart, Codex app-server environment rules and Codex logout with a test credential. A local T3 server signs out fixture CLIs for Claude Code and Antigravity.
 
+An isolated Linux network test ran T3 behind Shellcase's Kotlin forwarder with simulated Wi-Fi and VPN addresses. Pairing and authenticated WebSocket requests succeeded on both addresses and loopback. T3 rejected token reuse and unauthenticated ticket requests. Switching or stopping sharing closed existing external connections while the original loopback session stayed connected.
+
 ```sh
 ./gradlew :android:assembleDebug :android:testDebugUnitTest :android:lintDebug
 SHELLCASE_TEST_T3="$(command -v t3)" SHELLCASE_TEST_CODEX="$(command -v codex)" python3 -m unittest discover -s tests
 ```
+
+### Direct pairing on Android 16
+
+On 20 December 2026, an in-place update on the Galaxy S22 Ultra offered private Wi-Fi and OpenVPN addresses and excluded mobile data. The desktop reached the same environment over both networks. Canceling the Wi-Fi confirmation kept the port closed.
+
+Both pairing links advertised the selected address, worked once and rejected reuse. The Wi-Fi test used wireless ADB for credentials and authenticated requests to the phone's Wi-Fi address. The VPN test opened an authenticated WebSocket directly from the desktop over OpenVPN. Selecting **This device** closed each shared WebSocket without interrupting an existing local session. Both temporary clients were revoked and denied new tickets.
+
+With both networks active, only the selected address accepted connections in addition to loopback. The desktop could reach the Wi-Fi address with OpenVPN off. With OpenVPN routing the LAN subnet through its tunnel, the phone still accepted local requests to the Wi-Fi address but the desktop timed out.
+
+Turning Wi-Fi off during sharing returned the phone to **This device**. Reconnecting with the same Wi-Fi address left sharing off. Stopping T3 during VPN sharing also closed the listener. Restarting T3 preserved the environment ID and returned to **This device**.
 
 ### Cortex 1.30.8
 
@@ -194,7 +217,7 @@ Verify both workflows on an ARM64 Android phone.
 
 ## Remaining phone checks
 
-1. Redeem a direct pairing link in a T3 client. Exercise hosted search from a Codex turn in the standalone app.
+1. Exercise hosted search from a Codex turn in the standalone app.
 2. Test longer screen-off work with the default battery policy, then a stop/start and a reboot. Check that the environment ID stays stable, paired clients reconnect, credentials survive and no stale server owns the port.
 3. Check that revoking shared storage blocks access to a fresh test file. Compare Supervised and Auto approvals with the Full access result while the Android grant is enabled.
 4. Test account disconnection and revocation in a disposable environment.

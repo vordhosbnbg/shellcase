@@ -69,7 +69,7 @@ class SessionDialog(activity: Activity, private val sessions: HostSessions) : Sh
             }
             var previous: String? = null
             refreshConsole = {
-                if (sessions.task !== session) dialog.dismiss()
+                if (sessions.task !== session || (session.job == Job.PAIR && session.cancelled)) dialog.dismiss()
                 else {
                     if (status.text != session.status) {
                         status.text = session.status

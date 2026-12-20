@@ -59,7 +59,7 @@ class HostRunner(private val runtime: CortexRuntime) {
                 T3Server.checkPort()
                 execute(T3Server.serve)
             }
-            Job.PAIR -> execute(T3Server.pair)
+            Job.PAIR -> execute(T3Server.pair(input))
             Job.LINK -> execute(T3Server.link)
             Job.STATUS -> execute(T3Server.status)
             Job.LOGOUT -> execute(T3Server.logout)
