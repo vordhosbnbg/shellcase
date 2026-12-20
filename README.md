@@ -22,9 +22,9 @@
 Shellcase uses [Cortex](https://github.com/ssfuisu/cortex) to run a [T3 Code](https://github.com/pingdotgg/t3code) server in Ubuntu. Connect from your phone or desktop and ask **Codex**, **Claude Code** or **Antigravity** to edit files, install packages and run tests on the phone. Hosted models need internet access.
 
 <p align="center">
-  <a href="docs/screenshots/host.png"><img src="docs/screenshots/host.png" width="31%" alt="Host with T3 running and all three coding agents installed"></a>
-  <a href="docs/screenshots/connect.png"><img src="docs/screenshots/connect.png" width="31%" alt="Connect with direct pairing and T3 Connect controls"></a>
-  <a href="docs/screenshots/tools.png"><img src="docs/screenshots/tools.png" width="31%" alt="Tools with the Bash command lab, shared storage and agent notes"></a>
+  <a href="docs/screenshots/host.png"><img src="docs/screenshots/host.png" width="31%" alt="Host shows T3 running with Codex, Claude Code and Antigravity installed"></a>
+  <a href="docs/screenshots/connect.png"><img src="docs/screenshots/connect.png" width="31%" alt="Connect shows pairing options for this device, VPN and Wi-Fi, with T3 Connect online"></a>
+  <a href="docs/screenshots/tools.png"><img src="docs/screenshots/tools.png" width="31%" alt="Tools shows the Bash command lab, shared file access, agent notes and installed versions"></a>
 </p>
 
 ## Get started
