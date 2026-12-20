@@ -167,4 +167,8 @@ def buildCortexHook = tasks.register('buildCortexHook', Exec) {
     commandLine 'bash', script, ndk.asFile, ubuntuAssets.get().asFile, hook
 }
 tasks.named('preBuild') { dependsOn runtimeSources, buildCortexHook, hostAssets, compileVectors }
-dependencies { testImplementation 'junit:junit:4.13.2' }
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+    // Android supplies org.json at runtime. Use a real parser instead of the SDK stubs in JVM tests.
+    testImplementation 'org.json:json:20250517'
+}

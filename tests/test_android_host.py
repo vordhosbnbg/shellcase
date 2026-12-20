@@ -102,8 +102,8 @@ class AndroidHostTest(unittest.TestCase):
         self.stub('t3/t3')
         base = ['--base-dir', str(self.store / 't3-home')]
         self.assertEqual(self.invoke('link').splitlines(), ['connect', 'link', '--headless', *base])
-        for action in ('status', 'logout'):
-            self.assertEqual(self.invoke(action).splitlines(), ['connect', action, *base])
+        self.assertEqual(self.invoke('status').splitlines(), ['connect', 'status', *base, '--json'])
+        self.assertEqual(self.invoke('logout').splitlines(), ['connect', 'logout', *base])
         for host in ('127.0.0.1', '192.168.1.5', '10.0.0.6'):
             url = f'http://{host}:39500'
             self.assertEqual(self.invoke('pair', url).splitlines(), [
@@ -274,6 +274,25 @@ for line in sys.stdin:
                 server.kill()
                 server.wait()
                 self.fail('T3 did not stop on SIGTERM')
+
+    @unittest.skipUnless(os.environ.get('SHELLCASE_TEST_T3'), 'set SHELLCASE_TEST_T3')
+    def test_connect_can_decline_link_and_logout_with_server_running(self):
+        port = self.prepare_server()
+        with self.server(port) as (_, identity):
+            status = json.loads(self.invoke('status'))
+            for key in ('desired', 'authenticated', 'linked', 'revoked'):
+                self.assertIs(status[key], False)
+            self.assertIsNone(status['reachability'])
+            # A disposable home has no relay. Decline its installation before sign-in.
+            if status['relayClient']['status'] == 'missing':
+                declined = subprocess.run([*self.launch, 'link'], input='n\n', text=True,
+                                          env=self.env, capture_output=True, timeout=30, check=True)
+                self.assertTrue('setup cancelled' in declined.stdout)
+                self.assertFalse(json.loads(self.invoke('status'))['desired'])
+            self.invoke('logout')
+            self.assertFalse(json.loads(self.invoke('status'))['linked'])
+            with urllib.request.urlopen(f'http://127.0.0.1:{port}/.well-known/t3/environment', timeout=5) as r:
+                self.assertEqual(identity, json.load(r)['environmentId'])
 
     @unittest.skipUnless(os.environ.get('SHELLCASE_TEST_T3'), 'set SHELLCASE_TEST_T3')
     def test_local_pair_and_restart(self):

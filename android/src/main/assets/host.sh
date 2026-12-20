@@ -30,7 +30,7 @@ case "$1" in
     ;;
   pair) exec t3 auth pairing create --base-dir "$T3CODE_HOME" --ttl 5m --label Shellcase --base-url "$2" ;;
   link) exec t3 connect link --headless --base-dir "$T3CODE_HOME" ;;
-  status) exec t3 connect status --base-dir "$T3CODE_HOME" ;;
+  status) exec t3 connect status --base-dir "$T3CODE_HOME" --json ;;
   logout) exec t3 connect logout --base-dir "$T3CODE_HOME" ;;
   login) exec python3 "$HOME/cortex-login.py" ;;
   check) exec codex login status ;;

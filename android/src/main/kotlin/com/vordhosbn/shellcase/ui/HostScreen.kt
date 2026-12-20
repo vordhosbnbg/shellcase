@@ -39,6 +39,7 @@ class HostScreen(
     private val dialogs = HostDialogs(activity, workspace, launch)
     private val harnesses = HarnessViews(activity, sessions, workspace, launch)
     private val console = SessionDialog(activity, sessions)
+    private val connect = ConnectCard(activity, sessions, launch, console)
     private var lastState: State? = null
     var page = initialPage
         private set
@@ -46,7 +47,7 @@ class HostScreen(
     private data class State(
         val page: Int, val status: String?, val running: Boolean, val online: Boolean,
         val task: Session?, val busy: Boolean, val filesAllowed: Boolean,
-        val sharing: DirectSharing.State?
+        val sharing: DirectSharing.State?, val connect: ConnectCard.Model?
     )
 
     val root = column()
@@ -82,8 +83,10 @@ class HostScreen(
     }
 
     fun refresh(force: Boolean = false) {
+        val card = connect.refresh(page == 1, force || lastState?.page != page,
+            page == 1 && T3Server.distribution.installed(workspace))
         val state = State(page, sessions.server?.status, sessions.running, sessions.server?.online == true,
-            sessions.task, sessions.busy, AndroidAccess.sharedFilesAllowed, sessions.sharing?.state)
+            sessions.task, sessions.busy, AndroidAccess.sharedFilesAllowed, sessions.sharing?.state, card)
         if (force || state != lastState) {
             if (state.page != lastState?.page) renderNavigation()
             lastState = state
@@ -96,6 +99,7 @@ class HostScreen(
         dialogs.dismiss()
         harnesses.dismiss()
         console.dismiss()
+        connect.dismiss()
     }
 
     private fun start(job: Job) = launch(job, "")
@@ -127,7 +131,7 @@ class HostScreen(
         dot.background = if (state.online) activity.getDrawable(R.drawable.ic_online)
             else InsetDrawable(shape(Color.BLACK, 8, muted), dotDiameter)
         body.removeAllViews()
-        state.task?.let { task ->
+        state.task?.takeUnless { it.job == Job.LINK || it.job == Job.LOGOUT }?.let { task ->
             body.item(if (state.busy) R.drawable.ic_terminal else R.drawable.ic_history,
                 task.job.title, if (state.busy) "In progress" else "Last result", R.drawable.ic_arrow) {
                 console.show(task)
@@ -248,7 +252,6 @@ class HostScreen(
     }
 
     private fun connectPage(state: State) {
-        val installed = T3Server.distribution.installed(workspace)
         val sharing = state.sharing
         val url = sessions.pairingUrl
         feature(R.drawable.art_network) {
@@ -273,18 +276,7 @@ class HostScreen(
             sharing?.available.isNullOrEmpty() -> "Only this device is available. Join a private Wi-Fi network or VPN to share."
             else -> "Choose an address, then create a token. Anyone with the token can pair."
         })
-        body.section("T3 CONNECT")
-        body.item(R.drawable.ic_cloud, "Link account", "Remote access · Experimental", R.drawable.ic_arrow,
-            installed && sessions.canStart(Job.LINK)) { start(Job.LINK) }
-        body.item(R.drawable.ic_check, "Check connection", end = R.drawable.ic_arrow,
-            enabled = installed && sessions.canStart(Job.STATUS)) { start(Job.STATUS) }
-        body.item(R.drawable.ic_unlink, "Disconnect account", end = R.drawable.ic_arrow,
-            enabled = installed && sessions.canStart(Job.LOGOUT)) { dialogs.disconnect() }
-        body.note(when {
-            !installed -> "Install T3 on Host to connect from other devices."
-            state.running -> "Stop the server to link or disconnect an account."
-            else -> "Link your T3 account, then start the server. T3 may ask to download the tunnel software."
-        })
+        connect.addTo(body, state.connect)
     }
 
     private fun LinearLayout.directOption(route: DirectRoute?, access: DirectSharing.State?) {

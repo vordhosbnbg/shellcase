@@ -19,6 +19,7 @@ class CortexRuntime(private val context: Context) {
         if (ready) BootstrapManager.updateDnsConfiguration(context, Environment.getCortexRoot(context))
     }
 
+    @Synchronized
     fun prepare(install: Boolean, scripts: List<String>, report: (String) -> Unit) {
         if (!ready) {
             check(install) { "Set up Ubuntu first." }

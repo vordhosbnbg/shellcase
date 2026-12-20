@@ -6,14 +6,17 @@ import android.content.Intent
 import android.net.ConnectivityManager
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import com.vordhosbn.shellcase.runtime.CortexRuntime
 import com.vordhosbn.shellcase.runtime.NetworkDns
+import com.vordhosbn.shellcase.server.ConnectStatus
 import com.vordhosbn.shellcase.server.SharingNetworks
 import com.vordhosbn.shellcase.server.T3Server
 import kotlin.concurrent.thread
 
 class HostService : Service() {
     companion object {
+        const val RESTART = "restart"
         private const val CHANNEL = "runtime"
         private val main = Handler(Looper.getMainLooper())
         val sessions = HostSessions()
@@ -47,6 +50,7 @@ class HostService : Service() {
         val detail = when {
             active != null -> "Sharing T3 · ${active.transport.label} · ${active.host}"
             sessions.busy -> sessions.task!!.job.title
+            !sessions.running && sessions.check != null -> "Checking T3 Connect"
             else -> "T3 · ${sessions.server?.status}"
         }
         val builder = Notification.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_status)
@@ -73,28 +77,65 @@ class HostService : Service() {
         }
         val job = Job.entries.find { it.name == action }
         val input = intent?.getStringExtra("input").orEmpty()
-        val session = job?.let { sessions.start(it, input) }
-        if (session == null) {
-            settle()
-            return START_NOT_STICKY
-        }
-        notifyState()
+        if (job == Job.SERVE && input == RESTART) sessions.requestRestart()
+        else if (job != null) startJob(job, input)
+        settle()
+        return START_NOT_STICKY
+    }
+
+    private fun startJob(job: Job, input: String = "") {
+        val session = sessions.start(job, input) ?: return
+        if (job == Job.STATUS) main.postDelayed({
+            if (sessions.check === session) {
+                sessions.cancelCheck()
+                sessions.connect.checked(null, false, SystemClock.elapsedRealtime(), "Status check timed out.")
+                settle()
+            }
+        }, 45_000)
         thread(name = "Shellcase-${job.name}") {
             val result = try {
                 runner.run(session, input) { onProcessStarted(session) }
             } catch (e: Exception) {
                 "Failed · ${e.message ?: e.javaClass.simpleName}"
             }
-            main.post {
-                session.finish(result)
-                if (job == Job.SERVE) stopWatching()
-                if (job == Job.PAIR && session.cancelled) sessions.clear(session)
+            val status = if (job == Job.STATUS && !session.cancelled) runner.connectStatus(session) else null
+            main.post { finishJob(session, result, status) }
+        }
+    }
+
+    private fun finishJob(session: Session, result: String, status: ConnectStatus?) {
+        session.finish(result)
+        when (session.job) {
+            Job.SERVE -> {
+                stopWatching()
+                if (sessions.serverExited(session)) startJob(Job.SERVE)
+            }
+            Job.STATUS -> {
+                session.clearOutput()
+                if (sessions.check === session) {
+                    sessions.cancelCheck()
+                    val diagnostic = when (val code = session.exitCode) {
+                        null -> "Could not start the T3 status command."
+                        0 -> "The T3 status command returned an unexpected response."
+                        else -> "The T3 status command exited with code $code."
+                    }
+                    sessions.connect.checked(status, sessions.server?.online == true, SystemClock.elapsedRealtime(), diagnostic)
+                }
+            }
+            Job.LINK, Job.LOGOUT -> {
+                if (session.job == Job.LINK) {
+                    sessions.connect.linkFinished(session.output, session.exitCode == 0, session.cancelled, sessions.running)
+                } else sessions.connect.logoutFinished(session.output, session.exitCode == 0)
+                sessions.clear(session)
+                if (!session.cancelled) startJob(Job.STATUS)
+            }
+            else -> {
+                if (session.job == Job.PAIR && session.cancelled) sessions.clear(session)
                 // A code can be needed after the command exits. Expire the result after five minutes.
                 main.postDelayed({ sessions.clear(session) }, 300_000)
-                settle()
             }
         }
-        return START_NOT_STICKY
+        settle()
     }
 
     private fun onProcessStarted(session: Session) {
@@ -106,6 +147,7 @@ class HostService : Service() {
                 main.post {
                     if (sessions.server === session && session.active) {
                         session.updateHealth(health)
+                        sessions.connect.requestCheck()
                         if (!session.online) stopWatching()
                         else if (networks == null) {
                             networks = SharingNetworks(getSystemService(ConnectivityManager::class.java),
@@ -131,7 +173,7 @@ class HostService : Service() {
     }
 
     private fun settle() {
-        if (sessions.busy || sessions.running) notifyState()
+        if (sessions.busy || sessions.running || sessions.check != null) notifyState()
         else {
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()

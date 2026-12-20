@@ -34,7 +34,7 @@ Shellcase uses [Cortex](https://github.com/ssfuisu/cortex) to run a [T3 Code](ht
 Install the signed ARM64 APK from the [latest release](https://github.com/vordhosbnbg/shellcase/releases/latest). If you're switching from a [test or development build](docs/releases.md#identifying-and-installing-builds), copy your projects before removing the old app. Each installation has its own private storage.
 
 1. On **Host**, set up Ubuntu, then install T3 and a coding agent.
-2. For remote access through [T3 Connect](docs/android-host.md#connecting) (experimental), choose **Connect → Link account** before starting T3. Skip this step for direct pairing.
+2. For remote access, open **Connect → Link account** and approve this phone. [T3 Connect](docs/android-host.md#t3-connect) uses one managed host slot. Skip this step for direct pairing.
 3. Start T3 on **Host**. When **Online** appears, tap the agent to [sign in](docs/android-host.md#harnesses).
 4. For [direct pairing](docs/android-host.md#direct-pairing), open **Connect**. Keep **This device** for a client on the phone, or choose a trusted Wi-Fi or VPN address and confirm sharing. Tap **Create token** and enter the address and one-time token in T3. Direct connections use plain HTTP.
 

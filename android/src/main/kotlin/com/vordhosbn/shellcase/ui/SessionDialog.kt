@@ -19,7 +19,7 @@ class SessionDialog(activity: Activity, private val sessions: HostSessions) : Sh
 
     fun refresh() {
         val session = sessions.task
-        if (session != null && seen !== session) show(session)
+        if (session != null && seen !== session && session.job != Job.LINK && session.job != Job.LOGOUT) show(session)
         if (session == null) seen = null
         refreshConsole?.invoke()
     }

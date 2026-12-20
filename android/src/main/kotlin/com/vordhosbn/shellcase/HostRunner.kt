@@ -5,11 +5,17 @@ import com.vordhosbn.shellcase.runtime.CortexRuntime
 import com.vordhosbn.shellcase.runtime.GuestCommand
 import com.vordhosbn.shellcase.runtime.PackageInstaller
 import com.vordhosbn.shellcase.runtime.ToolPackage
+import com.vordhosbn.shellcase.server.ConnectStatus
+import com.vordhosbn.shellcase.server.ConnectTrace
 import com.vordhosbn.shellcase.server.T3Server
 
 /** Runs on the service worker thread. This is where the runtime and installed tools meet. */
 class HostRunner(private val runtime: CortexRuntime) {
     private val installer = PackageInstaller(runtime.workspace)
+    @Volatile private var trace: ConnectTrace? = null
+
+    internal fun connectStatus(session: Session): ConnectStatus? =
+        if (session.exitCode == 0) ConnectStatus.parse(session.output, trace) else null
 
     fun run(session: Session, input: String, started: () -> Unit): String {
         val job = session.job
@@ -57,7 +63,12 @@ class HostRunner(private val runtime: CortexRuntime) {
             }
             Job.SERVE -> {
                 T3Server.checkPort()
-                execute(T3Server.serve)
+                trace = ConnectTrace(runtime.workspace.toolHome("t3").resolve("userdata/logs/server.trace.ndjson"))
+                try {
+                    execute(T3Server.serve)
+                } finally {
+                    trace = null
+                }
             }
             Job.PAIR -> execute(T3Server.pair(input))
             Job.LINK -> execute(T3Server.link)
@@ -78,7 +89,6 @@ class HostRunner(private val runtime: CortexRuntime) {
             code < 0 -> "Stopped by signal ${-code}"
             code != 0 -> "Exited with code $code"
             job == Job.SERVE -> "Stopped"
-            job == Job.LINK -> "Linked · Start T3 to connect"
             else -> "Completed"
         }
     }

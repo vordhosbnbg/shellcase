@@ -33,10 +33,10 @@ class HostSessionsTest {
             assertFalse(sessions.canStart(Job.PAIR))
             server.updateHealth(T3Server.Health.ONLINE)
             assertTrue(sessions.canStart(Job.PAIR))
-            for (job in listOf(Job.SETUP, Job.SERVE, Job.T3, Job.CODEX, Job.CLAUDE, Job.ANTIGRAVITY, Job.LINK, Job.LOGOUT)) {
+            for (job in listOf(Job.SETUP, Job.SERVE, Job.T3, Job.CODEX, Job.CLAUDE, Job.ANTIGRAVITY)) {
                 assertNull(sessions.start(job))
             }
-            val task = requireNotNull(sessions.start(Job.STATUS))
+            val task = requireNotNull(sessions.start(Job.LINK))
             assertNull(sessions.start(Job.RUN))
             task.finish("Completed")
             assertTrue(sessions.canStart(Job.RUN))
@@ -50,6 +50,54 @@ class HostSessionsTest {
         server.finish("Exited with code 1")
         assertEquals("Stopped", server.status)
         assertTrue(sessions.canStart(Job.SERVE))
+    }
+
+    @Test fun liveConnectActionsAndProbePreserveServerAndPreviousResult() {
+        val server = requireNotNull(sessions.start(Job.SERVE))
+        val process = Process()
+        server.run({ process }) {
+            server.updateHealth(T3Server.Health.ONLINE)
+            val result = requireNotNull(sessions.start(Job.PAIR, T3Server.ADDRESS))
+            result.run({ Process("pairing result") }) {}
+            result.finish("Completed")
+            val check = requireNotNull(sessions.start(Job.STATUS))
+            assertNull(sessions.start(Job.STATUS))
+            assertSame(result, sessions.task)
+            assertEquals("pairing result", result.output)
+            val link = requireNotNull(sessions.start(Job.LINK))
+            assertTrue(check.cancelled)
+            assertFalse(sessions.requestRestart())
+            link.stop()
+            link.finish("Cancelled")
+            val logout = requireNotNull(sessions.start(Job.LOGOUT))
+            assertFalse(logout.canStop)
+            assertFalse(sessions.canStopAll)
+            assertNull(sessions.start(Job.STATUS))
+            logout.finish("Completed")
+            assertTrue(server.online)
+            assertFalse(process.stopped)
+        }
+    }
+
+    @Test fun restartWaitsForExitAndStopAllCancelsPendingRestart() {
+        val server = requireNotNull(sessions.start(Job.SERVE))
+        server.run({ Process() }) {
+            server.updateHealth(T3Server.Health.ONLINE)
+            assertTrue(sessions.requestRestart())
+            assertTrue(server.cancelled)
+            assertFalse(sessions.requestRestart())
+            assertFalse(sessions.serverExited(server))
+            assertNull(sessions.start(Job.SERVE))
+            assertNull(sessions.start(Job.STATUS))
+        }
+        server.finish("Stopped")
+        assertTrue(sessions.serverExited(server))
+        assertFalse(sessions.serverExited(server))
+        val next = requireNotNull(sessions.start(Job.SERVE))
+        assertTrue(sessions.requestRestart())
+        sessions.stopAll()
+        next.finish("Stopped")
+        assertFalse(sessions.serverExited(next))
     }
 
     @Test fun pairingWaitsForListenerAndServerStopClosesIt() {

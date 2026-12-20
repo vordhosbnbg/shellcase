@@ -2,6 +2,7 @@ package com.vordhosbn.shellcase
 
 import com.vordhosbn.shellcase.harnesses.Harness
 import com.vordhosbn.shellcase.runtime.GuestProcess
+import com.vordhosbn.shellcase.server.Connect
 import com.vordhosbn.shellcase.server.DirectSharing
 import com.vordhosbn.shellcase.server.T3Server
 
@@ -19,9 +20,9 @@ enum class Job(
     ANTIGRAVITY("Install Antigravity", true),
     SERVE("Start T3", true),
     PAIR("Direct pairing", requiresOnline = true),
-    LINK("T3 Connect", true),
+    LINK("T3 Connect"),
     STATUS("T3 Connect status"),
-    LOGOUT("Disconnect T3 Connect", true),
+    LOGOUT("Disconnect T3 Connect"),
     LOGIN("Sign in to Codex"),
     CHECK("Codex account"),
     CODEX_SIGN_OUT("Sign out of Codex", requiresStoppedServer = true),
@@ -43,6 +44,12 @@ class HostSessions {
         private set
     var task: Session? = null
         private set
+    internal val connect = Connect()
+    // A read-only probe never replaces a command result, pairing token or login prompt.
+    internal var check: Session? = null
+        private set
+    var restarting = false
+        private set
     internal var sharing: DirectSharing? = null
     internal val pairingUrl get() = if (server?.online == true) {
         val access = sharing
@@ -53,7 +60,8 @@ class HostSessions {
     // Keep T3 alive while its provider is finishing a sign-out.
     val canStopAll get() = !busy || task?.canStop == true
 
-    fun canStart(job: Job): Boolean = !busy && !(running && job.requiresStoppedServer) &&
+    fun canStart(job: Job): Boolean = !busy && !restarting && !(running && job.requiresStoppedServer) &&
+        (job != Job.STATUS || check == null) &&
         (!job.requiresOnline || server?.online == true) && (job != Job.PAIR || pairingUrl != null)
 
     fun start(job: Job, input: String = ""): Session? {
@@ -61,8 +69,37 @@ class HostSessions {
         // The network may have changed between the tap and delivery of the service intent.
         if (job == Job.PAIR && input != pairingUrl) return null
         val session = Session(job)
-        if (job == Job.SERVE) server = session else task = session
+        if (job == Job.STATUS) check = session
+        else {
+            cancelCheck()
+            if (job == Job.SERVE) {
+                server = session
+                connect.serverChanged()
+            } else task = session
+        }
         return session
+    }
+
+    internal fun cancelCheck() {
+        check?.stop()
+        check = null
+    }
+
+    fun requestRestart(): Boolean {
+        if (!running || busy || restarting || server?.canStop != true) return false
+        restarting = true
+        stopServer()
+        return true
+    }
+
+    /** A restart can only follow the exit of the original server process. */
+    fun serverExited(session: Session): Boolean {
+        if (server !== session || !session.done) return false
+        cancelCheck()
+        connect.serverChanged()
+        val restart = restarting
+        restarting = false
+        return restart
     }
 
     fun clear(session: Session) {
@@ -78,11 +115,13 @@ class HostSessions {
     }
 
     fun stopServer() {
+        cancelCheck()
         sharing?.stop()
         server?.stop()
     }
 
     fun stopAll() {
+        restarting = false
         task?.stop()
         stopServer()
     }
@@ -102,9 +141,11 @@ class Session(val job: Job) {
         private set
     @Volatile var online = false
         private set
+    @Volatile var exitCode: Int? = null
+        private set
     @Volatile private var process: GuestProcess? = null
     // Closing a client cannot roll back a provider logout or a package removal.
-    @Volatile private var protectedTask = job == Job.SETUP || uninstalling || job == harness?.signOut
+    @Volatile private var protectedTask = job == Job.SETUP || job == Job.LOGOUT || uninstalling || job == harness?.signOut
 
     val canStop get() = !done && !cancelled && !protectedTask
     val active get() = !cancelled && process != null
@@ -139,7 +180,7 @@ class Session(val job: Job) {
             return command.drain { text ->
                 // The server banner can contain a private pairing link.
                 if (job != Job.SERVE) output = (output + text).takeLast(12000)
-            }
+            }.also { exitCode = it }
         } finally {
             process = null
         }

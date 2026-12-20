@@ -154,15 +154,6 @@ class HostDialogs(
             button("Cancel", primary = false) { dialog.dismiss() }
         }
 
-    fun disconnect() = sheet("Disconnect account?", R.drawable.ic_unlink) { dialog ->
-        note("This disables remote access through T3 Connect and clears the T3 account authorization for this environment.")
-        button("Disconnect", R.drawable.ic_unlink) {
-            dialog.dismiss()
-            launch(Job.LOGOUT, "")
-        }
-        button("Cancel", primary = false) { dialog.dismiss() }
-    }
-
     fun sharedFiles(allowed: Boolean) = sheet("Shared files", R.drawable.ic_lock) { dialog ->
         note(if (allowed) "All files access is on." else "All files access is off.")
         note("With this Android permission, every process in Shellcase can read and change shared files, including Downloads. Codex approvals are separate.")

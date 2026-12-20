@@ -44,7 +44,7 @@ Neither action disconnects T3 Connect or revokes paired clients.
 T3 clients see the phone's hostname by default. When Android reports `localhost`, Shellcase uses the [Android device name](https://developer.android.com/reference/android/provider/Settings.Global#DEVICE_NAME), then the model, then `Shellcase`. Restart the server after changing the phone's name. A custom name set in T3 takes priority. To restore the phone default, run `t3 environment name --reset` in **Tools → Run command**. Renaming leaves the environment ID and pairings intact.
 
 - **[Direct pairing](#direct-pairing)** works on the phone or over a trusted Wi-Fi network or VPN. It does not need a T3 Connect account or tunnel slot.
-- **T3 Connect** is experimental. Stop T3, tap **Connect → Link account** to open the headless [T3 Connect CLI](https://github.com/pingdotgg/t3code/blob/v0.1.16/apps/server/src/cli/connect.ts) and follow its account and tunnel prompts. Start the server afterward. Use **Check connection** to inspect the route. Stop the server before **Disconnect account**, which runs `t3 connect logout`. Linking and a working remote route are separate checks.
+- **[T3 Connect](#t3-connect)** uses a managed tunnel to reach the phone from other networks. You can link or disconnect while the server runs.
 - **Codex sign-in** only authenticates the model provider. A client with a valid pairing can operate the environment independently of that login. Review and revoke clients in T3.
 
 #### Direct pairing
@@ -58,11 +58,19 @@ The token expires after five minutes. **Sharing stays on** until you stop it, sw
 
 Shellcase lists private IPv4 addresses Android reports for Wi-Fi and VPN, including `100.64.0.0/10` on VPNs. It skips ambiguous addresses shared by multiple networks. If the VPN routes your local subnet through its tunnel, try the VPN address even when both devices are on the same LAN. Also check Wi-Fi client isolation and VPN access rules for TCP port 39853. The [mutual TLS bridge](desktop.md) is only for the earlier standalone Cortex setup.
 
+#### T3 Connect
+
+1. On **Connect**, tap **Link account**. If prompted, install the relay, then open the browser and approve the matching code. You can cancel without interrupting the server.
+2. Tap **Start T3** or confirm **Restart T3** when ready. A restart interrupts active sessions and turns off direct sharing. Approval authorizes the account. The server still needs to register the phone and bring up the tunnel.
+3. Wait for **Connected**. The card checks status when you open Connect and after account changes. It checks frequently during startup, then once a minute while the page is open for a registered host, even if the tunnel is temporarily unreachable. The refresh icon checks again, and the info icon opens private diagnostics. **Stop checking** pauses the checks without disabling the tunnel.
+4. To remove T3 Connect access, confirm **Disconnect account**. Shellcase asks the running server to stop its tunnel and signs this phone out. Local sessions and direct pairing stay available. If T3 cannot stop the connector or confirm removal of the remote host, follow the action shown on the card.
+
 ### Troubleshooting T3 Connect
 
-The status next to Shellcase shows whether the local server responds. **Check connection** asks T3 to probe its public address from the phone. These checks cover different parts of the connection.
+**Online** in the header means the local server responds. **Connected** on the card means T3 can reach the public tunnel address. Multiple QUIC connections can serve a single host slot.
 
-- **Pending server startup** after signing in means T3 still needs to provision the environment. If a restart does not help, check T3's private server trace for a managed tunnel limit. Each Shellcase installation that hosts a managed tunnel needs an available host slot. To release one, deregister an unused host in the [T3 Connect account menu](https://github.com/pingdotgg/t3code/blob/v0.1.16/docs/user/remote-access.md) and restart Shellcase’s server.
+- **Tunnel limit reached** means the relay rejected registration. Open the account menu in T3 Code, select **T3 Connect** and **Deregister** an unused host. This disconnects its remote route. Return to Shellcase and tap **Retry connection**. Each installation hosting a tunnel needs one [host slot](https://github.com/pingdotgg/t3code/blob/v0.1.16/docs/user/remote-access.md#more-machines-with-t3-chat). The host CLI does not report account-wide usage. Shellcase shows the maximum when the relay supplies it.
+- **Connecting** can mean registration or tunnel startup is still in progress. A pending link alone does not establish that the account is full. For a stalled connection, refresh or follow the retry instructions on the card.
 - **Address does not resolve** can be a cached negative DNS answer, even when the tunnel is registered. Check whether a client on another network can reach the same environment. On the test network, the negative response persisted through a router reboot. Waiting for its DNS TTL to expire avoids changing system settings or reconnecting the account.
 - The host refreshes Ubuntu's resolver configuration before launching commands and watches [Android's default network](https://developer.android.com/develop/connectivity/network-ops/reading-network-state) while the service runs. It uses Cortex's resolver selection and atomic file replacement. Shellcase does not change Android's system DNS. After a network handoff, let the tunnel reconnect and run a fresh check.
 
@@ -103,7 +111,9 @@ The [Android host](../android/src/main/kotlin/com/vordhosbn/shellcase) is one Gr
 
 When you tap the play icon on **Host**, [MainActivity](../android/src/main/kotlin/com/vordhosbn/shellcase/MainActivity.kt) sends a job to [HostService](../android/src/main/kotlin/com/vordhosbn/shellcase/HostService.kt). The service starts a [foreground notification](https://developer.android.com/develop/background-work/services/fgs/launch) and runs [HostRunner](../android/src/main/kotlin/com/vordhosbn/shellcase/HostRunner.kt) on a worker thread. The runner prepares Ubuntu and opens a terminal with the command defined by the T3 integration. The [launcher](../android/src/main/assets/shellcase) sets the physical home and working directory. [host.sh](../android/src/main/assets/host.sh) starts T3 directly or through the [Codex compatibility helper](../scripts/cortex-runtime.py) when Codex is installed. The host manages `~/provider.mjs`, `~/shellcase`, `~/host.sh`, `~/cortex-login.py` and `~/cortex-runtime.py`. Put personal scripts elsewhere.
 
-[HostSessions](../android/src/main/kotlin/com/vordhosbn/shellcase/HostSessions.kt) allows one server and one compatible task at a time. Both the UI and service check the same rules. Stop the server to install packages or link a T3 Connect account. Direct pairing and the account controls for Claude Code and Antigravity require an online server. The app discards the server's pairing banner and expires completed command output from memory after five minutes. T3 and the harnesses maintain their own private state and logs.
+[HostSessions](../android/src/main/kotlin/com/vordhosbn/shellcase/HostSessions.kt) allows one server and one compatible task at a time. Both the UI and service check the same rules. Stop the server to install packages. Direct pairing and the account controls for Claude Code and Antigravity require an online server. The app discards the server's pairing banner and expires completed command output from memory after five minutes. T3 and the harnesses maintain their own private state and logs.
+
+Shellcase reads [T3 CLI](https://github.com/pingdotgg/t3code/blob/v0.1.16/apps/server/src/cli/connect.ts) status as JSON in a separate, interruptible check. A new task takes priority and checks leave previous command results intact. Provisioning can fail after sign-in. Shellcase checks the current server run's recent private trace for the relay's [host limit error](https://github.com/pingdotgg/t3code/blob/v0.1.16/packages/contracts/src/relay.ts#L521). Trace lines, account identifiers and relay URLs stay out of the card.
 
 Closing the activity leaves the service running. A force-stop or reboot requires another explicit start. Reopening the app reads installed files and checks live session state. Clearing app storage or uninstalling erases the private workspace and credentials.
 
@@ -119,6 +129,14 @@ An isolated Linux network test ran T3 behind Shellcase's Kotlin forwarder with s
 ./gradlew :android:assembleDebug :android:testDebugUnitTest :android:lintDebug
 SHELLCASE_TEST_T3="$(command -v t3)" SHELLCASE_TEST_CODEX="$(command -v codex)" python3 -m unittest discover -s tests
 ```
+
+### T3 Connect status on Android 16
+
+On 20 December 2026, the signed update on a Galaxy S22 Ultra preserved the account and environment ID. The card recognized the linked account while the server was stopped. Starting T3 from the card brought up four QUIC connections. Canceling the disconnect confirmation and refreshing manually or automatically left both the server and tunnel running.
+
+A desktop Node client fetched the same environment ID over the public tunnel. Python's default urllib request received HTTP 403. A read-only client on the phone fetched a WebSocket ticket over the tunnel and successfully called `server.getConfig`.
+
+One startup took longer than the original 45-second window. A regression test covers a missing connector at 54 seconds and recovery after a longer delay. The live test kept the account linked. Automated tests cover the tunnel limit and incomplete disconnects.
 
 ### Direct pairing on Android 16
 
