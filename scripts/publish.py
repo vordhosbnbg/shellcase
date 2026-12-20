@@ -5,7 +5,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
-import tempfile
+import time
 
 from apk import checksum
 
@@ -54,31 +54,73 @@ def publish(repo, tag, notes, folder):
         return matches[0] if matches else None
 
     def check_draft(release):
-        if not release or not release["draft"] or not (release["body"] or "").startswith(marker):
+        if release["tag_name"] != tag or release["draft"] is not True:
+            raise ValueError(f"Expected an unpublished draft for {tag}")
+        if not (release["body"] or "").startswith(marker):
             raise ValueError("Expected a Shellcase draft for this exact tag")
 
-    check_remote()
+    def read_draft(release_id):
+        current = json.loads(gh("api", f"{endpoint}/{release_id}"))
+        check_draft(current)
+        if current["id"] != release_id:
+            raise ValueError("Draft release ID changed")
+        return current
+
+    def draft_assets(draft):
+        by_name = {asset["name"]: asset for asset in draft["assets"]}
+        if len(by_name) != len(draft["assets"]) or by_name.keys() - expected.keys():
+            raise ValueError("Unexpected or duplicate draft assets")
+        return by_name
+
     release = get_release()
+    check_remote()
     if release and not release["draft"]:
         print(f"{tag} already published. Leaving it unchanged.")
         return
     body = marker + "\n\n" + notes
-    if not release:
-        with tempfile.TemporaryDirectory() as temp:
-            path = Path(temp, "notes.md")
-            path.write_text(body)
-            gh("release", "create", tag, "--repo", repo, "--draft", "--verify-tag",
-               "--title", f"Shellcase {tag}", "--notes-file", path)
-        release = get_release()
-    check_draft(release)
+    if release:
+        check_draft(release)
+        release = read_draft(release["id"])
+    else:
+        # A new draft can be missing from the releases list. Use the creation
+        # response throughout, including uploads, so nothing looks it up by tag.
+        release = json.loads(gh(
+            "api", "--method", "POST", endpoint, "-F", "draft=true",
+            "-f", "tag_name=" + tag, "-f", "name=Shellcase " + tag, "-f", "body=" + body,
+        ))
+        check_draft(release)
     release_id = release["id"]
-    gh("release", "upload", tag, "--repo", repo, "--clobber", *map(str, files))
-    draft = json.loads(gh("api", f"{endpoint}/{release_id}"))
-    check_draft(draft)
-    if draft["tag_name"] != tag or len(draft["assets"]) != len(expected) or {
-        a["name"]: a["digest"] for a in draft["assets"] if a["state"] == "uploaded"
-    } != expected:
-        raise ValueError("Draft assets do not match the verified build")
+    print(f"Using draft {release_id} for {tag}", flush=True)
+    upload_url = release["upload_url"].partition("{")[0]
+    if upload_url.lower() != f"https://uploads.github.com/{endpoint}/{release_id}/assets".lower():
+        raise ValueError("Unexpected upload URL for this draft")
+    existing = draft_assets(release)
+    for path in files:
+        previous = existing.get(path.name)
+        if previous:
+            if previous["state"] == "uploaded" and previous.get("digest") == expected[path.name]:
+                continue
+            gh("api", "--method", "DELETE", f"{endpoint}/assets/{previous['id']}")
+        media = "application/vnd.android.package-archive" if path.suffix == ".apk" else "application/octet-stream"
+        gh("api", "--method", "POST", f"{upload_url}?name={path.name}", "-H", f"Content-Type: {media}",
+           "--input", path)
+
+    # GitHub may also take a moment to list an upload and its digest. Retry
+    # only incomplete reads, never writes or a conflicting checksum.
+    for delay in (0, 1, 2, 4, 8):
+        if delay:
+            time.sleep(delay)
+        current = draft_assets(read_draft(release_id))
+        verified = {}
+        for name, asset in current.items():
+            if asset.get("digest") and asset["digest"] != expected[name]:
+                raise ValueError(f"Draft asset digest does not match the verified build: {name}")
+            if asset["state"] == "uploaded" and asset.get("digest"):
+                verified[name] = asset["digest"]
+        if verified == expected:
+            break
+    else:
+        raise ValueError("Timed out waiting for draft assets and digests. Rerun the publish job.")
     check_remote()
     gh("api", "--method", "PATCH", f"{endpoint}/{release_id}",
        "-F", "draft=false", "-f", "body=" + body)

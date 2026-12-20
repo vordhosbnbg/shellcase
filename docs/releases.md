@@ -80,7 +80,9 @@ Keep a separate encrypted recovery copy of the keystore and password. GitHub doe
 
 To enable automatic publishing, set the **repository** variable `SHELLCASE_RELEASES_ENABLED` to `true` before pushing the next release tag. Only the publish job has repository write access. It checks the digest of the unsigned APK from the read-only build job on a fresh runner. Only the signing step receives the keystore and password. It uses [apksigner](https://developer.android.com/tools/apksigner) outside Gradle and checks the signed APK against the expected certificate and metadata.
 
-The [publisher](../scripts/publish.py) creates a draft with the release's changelog entry and a comparison link. It checks the remote tag before and after upload and verifies GitHub's SHA-256 digests for the APK and `SHA256SUMS` before publishing. Rerunning the workflow can resume its own draft. It refuses to overwrite a manual draft and leaves a published release alone. If the unsigned artifact has expired, rerun **all jobs** for the original tag.
+The [publisher](../scripts/publish.py) creates a draft with the release's changelog entry and a comparison link. It uses the ID returned by GitHub so uploads can start before the draft appears in the release list. It checks the remote tag before and after upload and verifies GitHub's SHA-256 digests for the APK and `SHA256SUMS` before publishing.
+
+If GitHub takes time to report both uploads and their digests, the publisher retries those reads for up to 15 seconds. A conflicting digest stops publication immediately. Rerun the failed job to resume the draft for the same annotated tag. The publisher reuses matching files, refuses to overwrite a manual draft and leaves a published release alone. If the unsigned artifact has expired, rerun **all jobs** for the original tag.
 
 For a production APK from [GitHub Releases](https://github.com/vordhosbnbg/shellcase/releases), run `sha256sum -c SHA256SUMS` and `apksigner verify --print-certs shellcase-vVERSION-arm64.apk`. The expected certificate SHA-256 is `f2fab5f9841d73890700105eb3680acd67189b61ddba218f0045d3dbd9a5f52f`.
 
