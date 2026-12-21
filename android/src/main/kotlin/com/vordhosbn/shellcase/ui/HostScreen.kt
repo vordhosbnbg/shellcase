@@ -18,6 +18,7 @@ import com.vordhosbn.shellcase.server.DirectRoute
 import com.vordhosbn.shellcase.server.DirectSharing
 import com.vordhosbn.shellcase.server.T3Server
 import com.vordhosbn.shellcase.tools.AndroidAccess
+import com.vordhosbn.shellcase.tools.UbuntuMonitor
 import com.vordhosbn.shellcase.workspace.Workspace
 
 class HostScreen(
@@ -28,6 +29,8 @@ class HostScreen(
     private val launch: (Job, String) -> Unit,
     initialPage: Int
 ) : Widgets(activity) {
+    private companion object { const val UBUNTU = 3 }
+
     private val body = column()
     private val tabs = row()
     private val scroll = ScrollView(activity)
@@ -40,14 +43,19 @@ class HostScreen(
     private val harnesses = HarnessViews(activity, sessions, workspace, launch)
     private val console = SessionDialog(activity, sessions)
     private val connect = ConnectCard(activity, sessions, launch, console)
+    private val header = row()
+    private val ubuntu = UbuntuScreen(activity, { back() }, { refresh() })
     private var lastState: State? = null
     var page = initialPage
         private set
+    val showingUbuntu get() = page == UBUNTU
+    var onUbuntuChanged: (Boolean) -> Unit = {}
 
     private data class State(
         val page: Int, val status: String?, val running: Boolean, val online: Boolean,
         val task: Session?, val busy: Boolean, val filesAllowed: Boolean,
-        val sharing: DirectSharing.State?, val connect: ConnectCard.Model?
+        val sharing: DirectSharing.State?, val connect: ConnectCard.Model?,
+        val ubuntu: UbuntuMonitor.State?
     )
 
     val root = column()
@@ -61,7 +69,8 @@ class HostScreen(
                 insets.systemWindowInsetRight + gutter, insets.systemWindowInsetBottom)
             insets
         }
-        root.add(row()).apply {
+        root.add(ubuntu.header).visibility = View.GONE
+        root.add(header).apply {
             setPadding(dp(20), dp(18), dp(20), dp(22))
             clipToPadding = false
             addView(icon(R.drawable.ic_mark, 34, accent), dp(34), dp(25))
@@ -82,11 +91,32 @@ class HostScreen(
         root.add(tabs)
     }
 
+    private fun navigate(destination: Int) {
+        if (showingUbuntu) ubuntu.stop()
+        val changed = showingUbuntu != (destination == UBUNTU)
+        page = destination
+        if (changed) onUbuntuChanged(showingUbuntu)
+        refresh()
+        scroll.scrollTo(0, 0)
+    }
+
+    fun back(): Boolean {
+        if (!showingUbuntu) return false
+        navigate(0)
+        return true
+    }
+
+    fun pause() {
+        if (showingUbuntu) ubuntu.stop()
+    }
+
     fun refresh(force: Boolean = false) {
+        if (showingUbuntu && (force || lastState?.page != page)) ubuntu.monitor.refresh()
         val card = connect.refresh(page == 1, force || lastState?.page != page,
             page == 1 && T3Server.distribution.installed(workspace))
         val state = State(page, sessions.server?.status, sessions.running, sessions.server?.online == true,
-            sessions.task, sessions.busy, AndroidAccess.sharedFilesAllowed, sessions.sharing?.state, card)
+            sessions.task, sessions.busy, AndroidAccess.sharedFilesAllowed, sessions.sharing?.state, card,
+            if (showingUbuntu) ubuntu.monitor.state else null)
         if (force || state != lastState) {
             if (state.page != lastState?.page) renderNavigation()
             lastState = state
@@ -96,6 +126,7 @@ class HostScreen(
     }
 
     fun dismiss() {
+        ubuntu.stop()
         dialogs.dismiss()
         harnesses.dismiss()
         console.dismiss()
@@ -105,21 +136,20 @@ class HostScreen(
     private fun start(job: Job) = launch(job, "")
 
     private fun renderNavigation() {
+        header.visibility = if (showingUbuntu) View.GONE else View.VISIBLE
+        ubuntu.header.visibility = if (showingUbuntu) View.VISIBLE else View.GONE
+        val selected = if (showingUbuntu) 0 else page
         tabs.removeAllViews()
         listOf("Host" to R.drawable.ic_server, "Connect" to R.drawable.ic_link,
             "Tools" to R.drawable.ic_terminal).forEachIndexed { index, (text, glyph) ->
-            val color = if (index == page) accent else muted
+            val color = if (index == selected) accent else muted
             tabs.add(column(), weight = 1f).apply {
                 gravity = Gravity.CENTER
                 setPadding(0, dp(12), 0, dp(10))
                 addView(icon(glyph, 24, color), dp(24), dp(24))
                 add(label(text, 12, color), 5).gravity = Gravity.CENTER
-                isSelected = index == page
-                control(text) {
-                    page = index
-                    refresh()
-                    scroll.scrollTo(0, 0)
-                }
+                isSelected = index == selected
+                control(text) { navigate(index) }
             }
         }
     }
@@ -131,6 +161,7 @@ class HostScreen(
         dot.background = if (state.online) activity.getDrawable(R.drawable.ic_online)
             else InsetDrawable(shape(Color.BLACK, 8, muted), dotDiameter)
         body.removeAllViews()
+        state.ubuntu?.let { return ubuntu.render(body, it, state.filesAllowed) }
         state.task?.takeUnless { it.job == Job.LINK || it.job == Job.LOGOUT }?.let { task ->
             body.item(if (state.busy) R.drawable.ic_terminal else R.drawable.ic_history,
                 task.job.title, if (state.busy) "In progress" else "Last result", R.drawable.ic_arrow) {
@@ -236,8 +267,8 @@ class HostScreen(
         if (!state.running && server != null && server.status != "Stopped") body.note(server.status)
         body.section("ENVIRONMENT")
         if (ready) {
-            body.item(R.drawable.ic_ubuntu, "Ubuntu", "Cortex ${BuildConfig.CORTEX_VERSION} · ARM64", R.drawable.ic_check,
-                description = "Ubuntu ready, Cortex ${BuildConfig.CORTEX_VERSION}, ARM64")
+            body.item(R.drawable.ic_ubuntu, "Ubuntu", "Cortex ${BuildConfig.CORTEX_VERSION} · ARM64", R.drawable.ic_arrow,
+                description = "Ubuntu details, Cortex ${BuildConfig.CORTEX_VERSION}, ARM64") { navigate(UBUNTU) }
             val path = workspace.projects.canonicalPath
             body.item(R.drawable.ic_folder, "Workspace", "~/.shellcase/workspace", R.drawable.ic_copy,
                 description = "Copy full workspace path, $path") { copy("workspace path", path) }

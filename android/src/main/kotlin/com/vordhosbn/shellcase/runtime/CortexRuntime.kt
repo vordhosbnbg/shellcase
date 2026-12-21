@@ -41,7 +41,20 @@ class CortexRuntime(private val context: Context) {
         workspace.prepare(listOf("shellcase", "host.sh") + scripts, context.assets::open)
     }
 
-    fun open(command: GuestCommand): GuestProcess {
+    fun open(command: GuestCommand): GuestProcess =
+        openShell(BootstrapManager.getInitialShellCommand(context), command.arguments(workspace.home))
+
+    /** Inspect the installed system without setup, login scripts or the workspace launcher. */
+    internal fun inspectUbuntu(diagnostics: Boolean): GuestProcess {
+        val root = Environment.getCortexRoot(context)
+        check(ready && (root.resolve("usr/lib/libcortex-hook.so").isFile ||
+            root.resolve("lib/libcortex-hook.so").isFile))
+        val script = context.assets.open("ubuntu-info.sh").bufferedReader().use { it.readText() }
+        return openShell(root.resolve("usr/bin/bash").path, arrayOf("--noprofile", "--norc",
+            "-c", script, "ubuntu-info", if (diagnostics) "diagnostics" else "info"))
+    }
+
+    private fun openShell(shell: String, arguments: Array<String>): GuestProcess {
         val home = workspace.home
         val env = Environment.buildEnvironment(context).toMutableList()
         env.add("SHELLCASE_HOME=${home.canonicalPath}")
@@ -50,7 +63,7 @@ class CortexRuntime(private val context: Context) {
         if (Build.SUPPORTED_ABIS.first() == "x86_64") {
             env.addAll(listOf("OPENSSL_armcap=0", "GNUTLS_CPUID_OVERRIDE=0x1", "NETTLE_FAT_OVERRIDE=none"))
         }
-        val pty = PtyProcess.create(BootstrapManager.getInitialShellCommand(context), command.arguments(home),
+        val pty = PtyProcess.create(shell, arguments,
             env.toTypedArray(), home.path, 28, 100, 0, 0) ?: error("Cortex could not open a shell.")
         return CortexProcess(pty)
     }

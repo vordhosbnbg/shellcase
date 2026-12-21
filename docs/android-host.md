@@ -13,6 +13,14 @@
 5. Tap the installed harness to sign in or check its account. Choose a [connection method](#connecting) to use the phone from a T3 client. Pick the provider and approval policy in T3.
 6. In **Tools**, tap **Run command** and run the sample. Tap the workspace path in **Tools** or the **Workspace** row on **Host** to copy the full Android path for a T3 project. The display shortens the path with `~`. Each command starts a new Bash process. Files persist across commands. Shell variables and the current directory do not.
 
+### Ubuntu status
+
+After setup, tap **Host → Ubuntu**. **Ready** means Shellcase started Bash and read the installed environment. T3 can be stopped. The page shows the Ubuntu release, Cortex version, architecture, Android's Linux kernel and Bash version.
+
+- **Storage** counts file sizes inside the private Ubuntu installation. Installed tools include T3, the harnesses and their shared Node runtime. Home and data includes settings, caches and other home files outside the workspace and tool directories. The scan skips symbolic links and runs in the background. Reopening the page reuses the result for five minutes. Tap the refresh icon to measure again.
+- **Networking** shows Android interfaces and IP addresses alongside Ubuntu's configured DNS servers. **Android paths** checks directory access from Ubuntu. Android can still restrict individual files. Manage shared file access on **Tools**.
+- **Run diagnostics** checks Bash, APT, the dpkg database and workspace permissions, then asks Ubuntu to resolve `ports.ubuntu.com`. It does not update packages, create test files or replace your last command result.
+
 ### Harnesses
 
 | Harness | Download | Account |
@@ -106,8 +114,8 @@ The [Android host](../android/src/main/kotlin/com/vordhosbn/shellcase) is one Gr
 | [harnesses](../android/src/main/kotlin/com/vordhosbn/shellcase/harnesses/Harness.kt) | Define harnesses, pinned downloads, the shared Node dependency and account actions. |
 | [harnesses/codex](../android/src/main/kotlin/com/vordhosbn/shellcase/harnesses/codex) | Pin [Codex 0.178.0](https://www.npmjs.com/package/@openai/codex/v/0.178.0-linux-arm64), define sign-in commands, detect the model cache and manage the optional agent notes. |
 | [workspace](../android/src/main/kotlin/com/vordhosbn/shellcase/workspace/Workspace.kt) | Locate projects and tool homes under `~/.shellcase`. Refresh the managed scripts without overwriting projects or credentials. |
-| [tools](../android/src/main/kotlin/com/vordhosbn/shellcase/tools/AndroidAccess.kt) | Check Android grants and open the system permission screens for shared storage and notifications. |
-| [ui](../android/src/main/kotlin/com/vordhosbn/shellcase/ui) | Render the Host, Connect and Tools tabs and the task console. |
+| [tools](../android/src/main/kotlin/com/vordhosbn/shellcase/tools) | Inspect Ubuntu, measure storage, run diagnostics and manage Android permission requests. |
+| [ui](../android/src/main/kotlin/com/vordhosbn/shellcase/ui) | Render the Host, Connect and Tools tabs, Ubuntu status and the task console. |
 
 When you tap the play icon on **Host**, [MainActivity](../android/src/main/kotlin/com/vordhosbn/shellcase/MainActivity.kt) sends a job to [HostService](../android/src/main/kotlin/com/vordhosbn/shellcase/HostService.kt). The service starts a [foreground notification](https://developer.android.com/develop/background-work/services/fgs/launch) and runs [HostRunner](../android/src/main/kotlin/com/vordhosbn/shellcase/HostRunner.kt) on a worker thread. The runner prepares Ubuntu and opens a terminal with the command defined by the T3 integration. The [launcher](../android/src/main/assets/shellcase) sets the physical home and working directory. [host.sh](../android/src/main/assets/host.sh) starts T3 directly or through the [Codex compatibility helper](../scripts/cortex-runtime.py) when Codex is installed. The host manages `~/provider.mjs`, `~/shellcase`, `~/host.sh`, `~/cortex-login.py` and `~/cortex-runtime.py`. Put personal scripts elsewhere.
 
@@ -129,6 +137,12 @@ An isolated Linux network test ran T3 behind Shellcase's Kotlin forwarder with s
 ./gradlew :android:assembleDebug :android:testDebugUnitTest :android:lintDebug
 SHELLCASE_TEST_T3="$(command -v t3)" SHELLCASE_TEST_CODEX="$(command -v codex)" python3 -m unittest discover -s tests
 ```
+
+### Ubuntu status on Android 16
+
+On 20 December 2026, a Galaxy S22 Ultra reported Ubuntu 26.04.1 LTS, Bash 5.3.9 and Cortex 1.30.8. The shell, package, workspace and DNS checks passed with T3 stopped and again while T3 and a workspace command were running. Diagnostics preserved the command result. Refreshing storage tracked a temporary 2 MB file from creation through removal.
+
+Android denied directory listings for `/storage` and `/sys` even though Bash's permission tests passed. The dashboard now checks whether Ubuntu can list each directory and discards all names. A readable directory does not imply access to its contents.
 
 ### T3 Connect status on Android 16
 

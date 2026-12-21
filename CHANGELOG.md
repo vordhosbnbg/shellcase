@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Tap **Ubuntu** on **Host** to see the installed distribution, storage usage, network settings and Android directory access. Run diagnostics for Bash, package tools, workspace permissions and DNS even when T3 is stopped.
+
 ## 0.3.0 - 2026-12-20
 
 - Manage T3 Connect from a single status card. Link or disconnect while T3 is running, confirm any required restart and see how to free a host slot when the account reaches its limit.

@@ -1,6 +1,7 @@
 package com.vordhosbn.shellcase
 
 import android.app.Activity
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -23,7 +24,22 @@ class MainActivity : Activity() {
         val runtime = CortexRuntime(this)
         screen = HostScreen(this, HostService.sessions, runtime.workspace, { runtime.ready },
             ::start, savedInstanceState?.getInt("page") ?: 0)
+        if (Build.VERSION.SDK_INT >= 33) {
+            val callback = android.window.OnBackInvokedCallback { screen.back() }
+            screen.onUbuntuChanged = { visible ->
+                if (visible) onBackInvokedDispatcher.registerOnBackInvokedCallback(
+                    android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, callback)
+                else onBackInvokedDispatcher.unregisterOnBackInvokedCallback(callback)
+            }
+            if (screen.showingUbuntu) screen.onUbuntuChanged(true)
+        }
         setContentView(screen.root)
+    }
+
+    @Suppress("DEPRECATION")
+    @Deprecated("Back handling for Android 12 and earlier")
+    override fun onBackPressed() {
+        if (!screen.back()) super.onBackPressed()
     }
 
     private fun start(job: Job, input: String) {
@@ -45,6 +61,7 @@ class MainActivity : Activity() {
 
     override fun onPause() {
         main.removeCallbacks(tick)
+        screen.pause()
         super.onPause()
     }
 
