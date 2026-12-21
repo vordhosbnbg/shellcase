@@ -45,6 +45,7 @@ class HostScreen(
     private val connect = ConnectCard(activity, sessions, launch, console)
     private val header = row()
     private val ubuntu = UbuntuScreen(activity, { back() }, { refresh() })
+    private val usb = UsbSheet(activity)
     private var lastState: State? = null
     var page = initialPage
         private set
@@ -55,7 +56,7 @@ class HostScreen(
         val page: Int, val status: String?, val running: Boolean, val online: Boolean,
         val task: Session?, val busy: Boolean, val filesAllowed: Boolean,
         val sharing: DirectSharing.State?, val connect: ConnectCard.Model?,
-        val ubuntu: UbuntuMonitor.State?
+        val ubuntu: UbuntuMonitor.State?, val usb: String?
     )
 
     val root = column()
@@ -116,7 +117,8 @@ class HostScreen(
             page == 1 && T3Server.distribution.installed(workspace))
         val state = State(page, sessions.server?.status, sessions.running, sessions.server?.online == true,
             sessions.task, sessions.busy, AndroidAccess.sharedFilesAllowed, sessions.sharing?.state, card,
-            if (showingUbuntu) ubuntu.monitor.state else null)
+            if (showingUbuntu) ubuntu.monitor.state else null,
+            if (page == 2) usb.refresh(force || lastState?.page != page) else null)
         if (force || state != lastState) {
             if (state.page != lastState?.page) renderNavigation()
             lastState = state
@@ -127,6 +129,7 @@ class HostScreen(
 
     fun dismiss() {
         ubuntu.stop()
+        usb.dismiss()
         dialogs.dismiss()
         harnesses.dismiss()
         console.dismiss()
@@ -380,6 +383,7 @@ class HostScreen(
         body.item(R.drawable.ic_folder, "Shared files", description, R.drawable.ic_external, supported) {
             dialogs.sharedFiles(state.filesAllowed)
         }
+        body.item(R.drawable.ic_usb, "USB devices", state.usb, R.drawable.ic_arrow) { usb.show() }
         body.item(R.drawable.ic_document, "Agent notes", "AGENTS.md", R.drawable.ic_arrow,
             ready && !state.busy) { dialogs.guide() }
 

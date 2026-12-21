@@ -12,7 +12,7 @@ fi
 export CLAUDE_CONFIG_DIR="$SC_DIR/claude-home"
 # Keep the verified binaries stable. Credential data stays outside their install directories.
 export DISABLE_AUTOUPDATER=1 AGY_CLI_DISABLE_AUTO_UPDATE=true
-export PATH="$SC_DIR/t3:$SC_DIR/claude:$SC_DIR/antigravity:$SC_DIR/node/bin:$SC_DIR/codex/bin:$SC_DIR/codex/codex-path:$PATH"
+export PATH="$SC_DIR/bin:$SC_DIR/t3:$SC_DIR/claude:$SC_DIR/antigravity:$SC_DIR/node/bin:$SC_DIR/codex/bin:$SC_DIR/codex/codex-path:$PATH"
 mkdir -p "$T3CODE_HOME" "$CODEX_HOME" "$TMPDIR" "$SC_DIR/workspace"
 cd "$SC_DIR/workspace"
 exec "$@"

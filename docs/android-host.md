@@ -90,6 +90,31 @@ All guest programs run under the [same Android app identity](https://github.com/
 
 **Tools → Agent notes** previews the bundled [section](agent-notes.md). Adding it affects only `$CODEX_HOME/AGENTS.md` in this installation. The app preserves existing instructions and offers to remove an unchanged section. It refuses to modify a changed block, a symlink or a home with a nonempty [higher-priority override](https://learn.chatgpt.com/docs/agent-configuration/agents-md). Start a new Codex session after changing the file.
 
+### USB devices
+
+Connect a peripheral to a phone that supports USB host mode, using an OTG adapter or powered hub if needed. Open **Tools → USB devices**, check the device name and vendor/product IDs, tap **Share device** and approve [Android's USB prompt](https://developer.android.com/develop/connectivity/usb/host) if it appears. Sharing is off by default, even if Android already granted access.
+
+**Sharing lets every Ubuntu process and connected agent read and write to that device.** Stop sharing to close serial sessions and prevent new opens through the bridge. A raw file descriptor already passed to a program stays usable until its holders close it or you unplug the device. Unplugging or restarting the app process clears Shellcase's sharing choices. Restarting T3 alone keeps them.
+
+In **Run command** or a T3 session, run `shellcase-usb list`. Use the current attachment ID from the first column in place of `1`. The ID can change after reconnection.
+
+| Command | Result |
+| --- | --- |
+| `shellcase-usb probe 1` | Read the USB device descriptor without claiming an interface. |
+| `shellcase-usb serial 1 --baud 9600 --port 0` | Stream binary data between stdin/stdout and a [supported serial adapter](https://github.com/mik3y/usb-serial-for-android). Defaults to 115200 baud, 8N1 and port 0. Only one serial session per device can run at once. |
+| `shellcase-usb exec 1 -- my-program arg` | Start a program with an open device. The environment variable `SHELLCASE_USB_FD` contains the inherited file descriptor number. |
+
+Use pipes for binary serial data. The command exits after one second of inactivity following stdin EOF. Opening a serial port can reset some boards. A port count of zero means Shellcase found no supported serial driver.
+
+For libusb, disable device discovery before initialization and use [`libusb_wrap_sys_device`](https://libusb.sourceforge.io/api-1.0/group__libusb__dev.html) with the inherited descriptor. Keep it open until after `libusb_close`. To try the [read-only example](examples/usb-descriptor.c), copy the file to Ubuntu, install `gcc` and `libusb-1.0-0-dev`, then run
+
+```sh
+cc usb-descriptor.c -o usb-descriptor -lusb-1.0
+shellcase-usb exec 1 -- ./usb-descriptor
+```
+
+The bridge does not change `/dev/bus/usb`, create a tty, mount camera storage or enable automatic discovery in `lsusb`. Avoid claiming interfaces that Android is using, especially mounted storage.
+
 ## Integration boundary
 
 - [Gradle](../android/build.gradle) compiles the runtime, PTY, document path helper and native libraries from the [upstream Cortex 1.30.11 submodule](https://github.com/ssfuisu/cortex/tree/v1.30.11). Keeping the original Java packages preserves JNI lookup. Upstream's terminal activity, updater and tab lifecycle stay outside the APK.
@@ -115,6 +140,7 @@ The [Android host](../android/src/main/kotlin/com/vordhosbn/shellcase) is one Gr
 | [harnesses/codex](../android/src/main/kotlin/com/vordhosbn/shellcase/harnesses/codex) | Pin [Codex 0.178.0](https://www.npmjs.com/package/@openai/codex/v/0.178.0-linux-arm64), define sign-in commands, detect the model cache and manage the optional agent notes. |
 | [workspace](../android/src/main/kotlin/com/vordhosbn/shellcase/workspace/Workspace.kt) | Locate projects and tool homes under `~/.shellcase`. Refresh the managed scripts without overwriting projects or credentials. |
 | [tools](../android/src/main/kotlin/com/vordhosbn/shellcase/tools) | Inspect Ubuntu, measure storage, run diagnostics and manage Android permission requests. |
+| [usb](../android/src/main/kotlin/com/vordhosbn/shellcase/usb) | Track Android attachment permissions, manage serial ports and send approved handles to the [Ubuntu client](../android/src/main/c/shellcase-usb.c) over a local socket restricted to the app UID. |
 | [ui](../android/src/main/kotlin/com/vordhosbn/shellcase/ui) | Render the Host, Connect and Tools tabs, Ubuntu status and the task console. |
 
 When you tap the play icon on **Host**, [MainActivity](../android/src/main/kotlin/com/vordhosbn/shellcase/MainActivity.kt) sends a job to [HostService](../android/src/main/kotlin/com/vordhosbn/shellcase/HostService.kt). The service starts a [foreground notification](https://developer.android.com/develop/background-work/services/fgs/launch) and runs [HostRunner](../android/src/main/kotlin/com/vordhosbn/shellcase/HostRunner.kt) on a worker thread. The runner prepares Ubuntu and opens a terminal with the command defined by the T3 integration. The [launcher](../android/src/main/assets/shellcase) sets the physical home and working directory. [host.sh](../android/src/main/assets/host.sh) starts T3 directly or through the [Codex compatibility helper](../scripts/cortex-runtime.py) when Codex is installed. The host manages `~/provider.mjs`, `~/shellcase`, `~/host.sh`, `~/cortex-login.py` and `~/cortex-runtime.py`. Put personal scripts elsewhere.

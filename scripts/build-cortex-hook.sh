@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
-# Build Cortex's Ubuntu preload library with the NDK's LLVM tools and the
+# Build the Ubuntu hook and USB client with the NDK's LLVM tools and the
 # same glibc and headers that Shellcase installs in the guest.
 set -euo pipefail
 
 ndk=$1
 assets=$2
 output=$3
+usb_source=$4
+usb_output=$5
 cortex=$(cd "$(dirname "$0")/../vendor/cortex" && pwd)
 cpp=$cortex/app/src/main/cpp
 tools=("$ndk"/toolchains/llvm/prebuilt/*/bin)
@@ -14,7 +16,7 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
 lib=usr/lib/aarch64-linux-gnu
-tar -xf "$assets/devpkgs-arm64.tar" -C "$work" usr/include "$lib/libc_nonshared.a"
+tar -xf "$assets/devpkgs-arm64.tar" -C "$work" usr/include "$lib/libc_nonshared.a" "$lib/Scrt1.o"
 tar --zstd -xf "$assets/bootstrap-arm64.tar.zst" -C "$work" "$lib/libc.so.6"
 
 # build-gosys prefers a host cross-GCC when present. Give it only the pinned
@@ -39,3 +41,8 @@ builtins=$("$llvm/clang" --target=aarch64-linux-android29 --print-libgcc-file-na
 "$llvm/llvm-nm" "$work/hook.so" | grep -w gosys_blob >/dev/null
 mkdir -p "$(dirname "$output")"
 mv "$work/hook.so" "$output"
+
+"$llvm/clang" --target=aarch64-linux-gnu --sysroot="$work" -fuse-ld=lld \
+    -std=gnu11 -Wall -Wextra -Werror -O2 -fPIE -pie -nostdlib -mno-outline-atomics \
+    -Wl,-z,max-page-size=16384 -Wl,--dynamic-linker=/lib/ld-linux-aarch64.so.1 \
+    "$work/$lib/Scrt1.o" "$usb_source" "$work/$lib/libc_nonshared.a" "$work/$lib/libc.so.6" "$builtins" -o "$usb_output"

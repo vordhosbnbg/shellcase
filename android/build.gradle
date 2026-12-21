@@ -156,6 +156,8 @@ def buildCortexHook = tasks.register('buildCortexHook', Exec) {
     def script = rootProject.file('scripts/build-cortex-hook.sh')
     def ndk = androidComponents.sdkComponents.sdkDirectory.get().dir("ndk/${android.ndkVersion}")
     def hook = hookAssets.get().file('libcortex-hook-arm64.so').asFile
+    def usb = hookAssets.get().file('shellcase-usb').asFile
+    def client = file('src/main/c/shellcase-usb.c')
     inputs.property('ndkVersion', android.ndkVersion)
     inputs.files(script, rootProject.file('vendor/cortex/scripts/build-gosys.sh'),
             ubuntuAssets.get().file('bootstrap-arm64.tar.zst'), ubuntuAssets.get().file('devpkgs-arm64.tar'))
@@ -163,11 +165,13 @@ def buildCortexHook = tasks.register('buildCortexHook', Exec) {
         include 'cortex-hook.c', 'exec_sites.h', 'hook/**', 'gosys/**'
         exclude 'gosys/gosys_blob.h'
     }).withPathSensitivity(PathSensitivity.RELATIVE)
-    outputs.file(hook)
-    commandLine 'bash', script, ndk.asFile, ubuntuAssets.get().asFile, hook
+    inputs.file(client)
+    outputs.files(hook, usb)
+    commandLine 'bash', script, ndk.asFile, ubuntuAssets.get().asFile, hook, client, usb
 }
 tasks.named('preBuild') { dependsOn runtimeSources, buildCortexHook, hostAssets, compileVectors }
 dependencies {
+    implementation 'com.github.mik3y:usb-serial-for-android:3.10.0'
     testImplementation 'junit:junit:4.13.2'
     // Android supplies org.json at runtime. Use a real parser instead of the SDK stubs in JVM tests.
     testImplementation 'org.json:json:20250517'

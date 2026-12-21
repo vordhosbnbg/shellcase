@@ -41,6 +41,7 @@ def inspect_apk(apk, version, code, *, test=False):
     with zipfile.ZipFile(apk) as archive:
         for entry in ("assets/Cortex-LICENSE.txt", "assets/bootstrap-arm64.tar.zst",
                       "assets/devpkgs-arm64.tar", "assets/runtimepkgs-arm64.tar",
+                      "assets/shellcase-usb", "assets/usb-serial-for-android-LICENSE.txt",
                       "assets/libcortex-hook-arm64.so", "lib/arm64-v8a/libcortex-pty.so",
                       "lib/arm64-v8a/libcortex-exec.so"):
             if not archive.getinfo(entry).file_size:
@@ -86,11 +87,12 @@ def package(mode):
     version, code = props["versionName"], props["versionCode"]
     inspect_apk(RELEASE, version, code)
     if mode == "ci":
-        hook = Path("android/build/hook-assets/libcortex-hook-arm64.so")
+        guest = Path("android/build/hook-assets")
         for candidate in (DEBUG, RELEASE):
             with zipfile.ZipFile(candidate) as archive:
-                if archive.read(f"assets/{hook.name}") != hook.read_bytes():
-                    raise ValueError(f"{candidate} does not contain the source-built Cortex hook")
+                for name in ("libcortex-hook-arm64.so", "shellcase-usb"):
+                    if archive.read(f"assets/{name}") != (guest / name).read_bytes():
+                        raise ValueError(f"{candidate} does not contain the source-built {name}")
         revision = subprocess.check_output(["git", "rev-parse", "--short=7", "HEAD"], text=True).strip()
         name = f"{version}+g{revision}"
         inspect_apk(DEBUG, name, code, test=True)

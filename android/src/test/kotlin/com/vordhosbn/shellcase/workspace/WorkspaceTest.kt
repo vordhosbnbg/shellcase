@@ -42,6 +42,20 @@ class WorkspaceTest {
         assertFalse(workspace.home.list()!!.any { it.startsWith(".host-") })
     }
 
+    @Test fun managedCommandIsExecutableAndSurvivesAFailedUpdate() {
+        val workspace = Workspace(folder.root)
+        workspace.installCommand("shellcase-usb") { "first".byteInputStream() }
+        val tool = workspace.storage.resolve("bin/shellcase-usb")
+        assertTrue(tool.canExecute())
+        assertThrows(IOException::class.java) {
+            workspace.installCommand("shellcase-usb") { throw IOException("asset unavailable") }
+        }
+        assertEquals("first", tool.readText())
+        workspace.installCommand("shellcase-usb") { "next".byteInputStream() }
+        assertEquals("next", tool.readText())
+        assertTrue(tool.canExecute())
+    }
+
     @Test fun commandArgumentsPreservePathsAndUntrustedInput() {
         val home = folder.newFolder("home with spaces")
         val input = "printf '%s' \"quoted\"\n echo example"

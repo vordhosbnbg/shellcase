@@ -13,14 +13,23 @@ class Workspace(val home: File) {
     /** Replace managed launchers atomically without touching projects or account state. */
     fun prepare(scripts: List<String>, openAsset: (String) -> InputStream) {
         check(projects.isDirectory || projects.mkdirs()) { "Cannot create the project workspace." }
-        for (name in scripts) {
-            val tmp = File.createTempFile(".host-", ".tmp", home)
-            try {
-                openAsset(name).use { input -> tmp.outputStream().use { input.copyTo(it) } }
-                check(tmp.renameTo(home.resolve(name))) { "Cannot install $name." }
-            } finally {
-                tmp.delete()
-            }
+        for (name in scripts) install(home.resolve(name), false, openAsset)
+    }
+
+    fun installCommand(name: String, openAsset: (String) -> InputStream) {
+        val bin = storage.resolve("bin")
+        check(bin.isDirectory || bin.mkdirs()) { "Cannot create command directory." }
+        install(bin.resolve(name), true, openAsset)
+    }
+
+    private fun install(target: File, executable: Boolean, openAsset: (String) -> InputStream) {
+        val tmp = File.createTempFile(".host-", ".tmp", home)
+        try {
+            openAsset(target.name).use { input -> tmp.outputStream().use { input.copyTo(it) } }
+            if (executable) check(tmp.setExecutable(true, true))
+            check(tmp.renameTo(target)) { "Cannot install ${target.name}." }
+        } finally {
+            tmp.delete()
         }
     }
 }
