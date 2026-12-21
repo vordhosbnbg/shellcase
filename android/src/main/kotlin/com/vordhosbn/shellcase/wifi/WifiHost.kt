@@ -15,6 +15,7 @@ import android.net.wifi.WifiInfo
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.SystemClock
+import com.vordhosbn.shellcase.runtime.RadioError
 import com.vordhosbn.shellcase.runtime.listenLocal
 import org.json.JSONArray
 import org.json.JSONObject
@@ -92,7 +93,7 @@ internal class WifiHost(private val context: Context) {
         val share = details != null && access.details === details && canReadDetails
         result.put("details", share)
         if (share) link?.info?.let { result.identity(it.ssid?.removeSurrounding("\""), it.bssid, true) }
-        if (access.session !== session) throw WifiError("Wi-Fi access ended.")
+        if (access.session !== session) throw RadioError("Wi-Fi access ended.")
         return result
     }
 
@@ -124,8 +125,8 @@ internal class WifiHost(private val context: Context) {
     }
 
     fun request(action: WifiAction): JSONObject {
-        if (action == WifiAction.START && hotspot.busy) throw WifiError("A local hotspot is already active or starting.")
-        if (action == WifiAction.STOP && !hotspot.busy) throw WifiError("No Shellcase hotspot is running.")
+        if (action == WifiAction.START && hotspot.busy) throw RadioError("A local hotspot is already active or starting.")
+        if (action == WifiAction.STOP && !hotspot.busy) throw RadioError("No Shellcase hotspot is running.")
         val pending = access.queue(action)
         return JSONObject().put("pending", pending.action.command)
             .put("next", "Confirm in Shellcase > Tools > Wi-Fi within 60 seconds. No change has been made.")
@@ -139,8 +140,8 @@ internal class WifiHost(private val context: Context) {
 
     private fun requireDetails(): Any {
         access.requireSession()
-        val grant = access.details ?: throw WifiError("Share network details in Shellcase > Tools > Wi-Fi.")
-        if (!precise || !locationEnabled) throw WifiError("Enable precise location for Shellcase and turn on Android Location.")
+        val grant = access.details ?: throw RadioError("Share network details in Shellcase > Tools > Wi-Fi.")
+        if (!precise || !locationEnabled) throw RadioError("Enable precise location for Shellcase and turn on Android Location.")
         return grant
     }
 
@@ -148,10 +149,10 @@ internal class WifiHost(private val context: Context) {
     @Suppress("DEPRECATION")
     fun scan(op: String): JSONObject {
         val grant = requireDetails()
-        val manager = wifi ?: throw WifiError("Wi-Fi unavailable.")
+        val manager = wifi ?: throw RadioError("Wi-Fi unavailable.")
         val cached = op != "scan"
         if (!cached) refresh(manager, grant)
-        if (grant !== requireDetails()) throw WifiError("Network sharing ended.")
+        if (grant !== requireDetails()) throw RadioError("Network sharing ended.")
         val points = manager.scanResults.map {
             val width = when (it.channelWidth) {
                 ScanResult.CHANNEL_WIDTH_20MHZ -> "20"
@@ -165,7 +166,7 @@ internal class WifiHost(private val context: Context) {
             AccessPoint(it.SSID, it.BSSID, it.frequency, width, it.level, it.capabilities, it.timestamp)
         }
         val result = scanReport(points, cached, op == "channels", SystemClock.elapsedRealtimeNanos() / 1000)
-        if (grant !== requireDetails()) throw WifiError("Network sharing ended.")
+        if (grant !== requireDetails()) throw RadioError("Network sharing ended.")
         return result
     }
 
@@ -173,7 +174,7 @@ internal class WifiHost(private val context: Context) {
     @Suppress("DEPRECATION")
     @SuppressLint("MissingPermission")
     private fun refresh(manager: WifiManager, grant: Any) {
-        if (!scanning.compareAndSet(false, true)) throw WifiError("Another Wi-Fi scan is in progress.")
+        if (!scanning.compareAndSet(false, true)) throw RadioError("Another Wi-Fi scan is in progress.")
         val done = CountDownLatch(1)
         var updated = false
         val receiver = object : BroadcastReceiver() {
@@ -188,14 +189,14 @@ internal class WifiHost(private val context: Context) {
             if (Build.VERSION.SDK_INT >= 33) context.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
             else context.registerReceiver(receiver, filter)
             try {
-                if (grant !== requireDetails()) throw WifiError("Network sharing ended.")
-                if (!manager.startScan()) throw WifiError("Android refused or throttled the scan. Try scan --cached.")
+                if (grant !== requireDetails()) throw RadioError("Network sharing ended.")
+                if (!manager.startScan()) throw RadioError("Android refused or throttled the scan. Try scan --cached.")
                 val deadline = SystemClock.elapsedRealtime() + 20_000
                 while (!done.await(250, TimeUnit.MILLISECONDS)) {
-                    if (grant !== access.details) throw WifiError("Network sharing ended.")
-                    if (SystemClock.elapsedRealtime() >= deadline) throw WifiError("Wi-Fi scan timed out. Try scan --cached.")
+                    if (grant !== access.details) throw RadioError("Network sharing ended.")
+                    if (SystemClock.elapsedRealtime() >= deadline) throw RadioError("Wi-Fi scan timed out. Try scan --cached.")
                 }
-                if (!updated) throw WifiError("Android did not update scan results. Try scan --cached.")
+                if (!updated) throw RadioError("Android did not update scan results. Try scan --cached.")
             } finally { context.unregisterReceiver(receiver) }
         } finally { scanning.set(false) }
     }

@@ -3,16 +3,19 @@ package com.vordhosbn.shellcase
 import android.app.Application
 import android.content.Context
 import com.vordhosbn.shellcase.bluetooth.BluetoothHost
-import com.vordhosbn.shellcase.wifi.WifiHost
+import com.vordhosbn.shellcase.cellular.CellHost
 import com.vordhosbn.shellcase.usb.UsbHost
+import com.vordhosbn.shellcase.wifi.WifiHost
 
 class ShellcaseApp : Application() {
     // One set of attachment grants across activities and the running T3 service.
     internal val usb by lazy { UsbHost(this) }
     internal val bluetooth by lazy { BluetoothHost(this) }
     internal val wifi by lazy { WifiHost(this) }
+    internal val cellular by lazy { CellHost(this) }
 }
 
 internal val Context.usbHost get() = (applicationContext as ShellcaseApp).usb
 internal val Context.bluetoothHost get() = (applicationContext as ShellcaseApp).bluetooth
 internal val Context.wifiHost get() = (applicationContext as ShellcaseApp).wifi
+internal val Context.cellHost get() = (applicationContext as ShellcaseApp).cellular

@@ -1,23 +1,27 @@
 package com.vordhosbn.shellcase.wifi
 
+import com.vordhosbn.shellcase.runtime.RadioCommand
+import com.vordhosbn.shellcase.runtime.RadioError
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
 
 class WifiTest {
+    private fun parse(fields: List<String>) = RadioCommand.parse(fields, WifiBridge.commands)
+
     @Test fun boundedRequestsOnly() {
-        assertEquals(WifiCommand("monitor", 60, 0), WifiCommand.parse(listOf("monitor", "60", "0")))
-        assertEquals(WifiCommand("monitor", 1, 3600), WifiCommand.parse(listOf("monitor", "1", "3600")))
+        assertEquals(RadioCommand("monitor", 60, 0), parse(listOf("monitor", "60", "0")))
+        assertEquals(RadioCommand("monitor", 1, 3600), parse(listOf("monitor", "1", "3600")))
         for (invalid in listOf("monitor", "monitor 0 2", "monitor 61 2", "monitor 1 -1", "monitor 2 3601",
             "monitor x 5", "hotspot", "hotspot on", "connect network secret", "scan now", "status extra")) {
-            assertThrows(IllegalArgumentException::class.java) { WifiCommand.parse(invalid.split(' ')) }
+            assertThrows(IllegalArgumentException::class.java) { parse(invalid.split(' ')) }
         }
     }
 
     @Test fun grantIsRevokedAndCannotBeReused() {
         val access = WifiAccess { 0 }
-        assertThrows(WifiError::class.java) { access.queue(WifiAction.CONNECT) }
-        assertThrows(WifiError::class.java) { access.shareDetails(true) }
+        assertThrows(RadioError::class.java) { access.queue(WifiAction.CONNECT) }
+        assertThrows(RadioError::class.java) { access.shareDetails(true) }
         access.enable()
         val session = access.requireSession()
         assertNull(access.details)
@@ -41,7 +45,7 @@ class WifiTest {
         val access = WifiAccess { clock }
         access.enable()
         val first = access.queue(WifiAction.CONNECT)
-        assertThrows(WifiError::class.java) { access.queue(WifiAction.START) }
+        assertThrows(RadioError::class.java) { access.queue(WifiAction.START) }
         clock += 59_999
         assertSame(first, access.pending())
         clock++

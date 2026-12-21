@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Added **Tools → Cellular** and `shellcase-cell` for carrier, signal and cell monitoring. Share nearby cell and SIM details separately. Confirm DNS and HTTPS tests on the phone to compare Wi-Fi and mobile data.
 - Added **Tools → Wi-Fi** and `shellcase-wifi` for link monitoring, network scans and channel summaries. Network details are optional. Requests to choose a network or manage a local hotspot require confirmation on the phone.
 - Added **Tools → Bluetooth** and `shellcase-bt`. One opt-in enables discovery, Classic serial streams and BLE GATT services, reads and notifications for all paired and discovered devices. Access starts off.
 - Share individual USB peripherals with Ubuntu in **Tools → USB devices**. Use `shellcase-usb` to list devices, read descriptors, stream serial data or pass an approved USB handle to a compatible program.

@@ -41,7 +41,7 @@ builtins=$("$llvm/clang" --target=aarch64-linux-android29 --print-libgcc-file-na
 mkdir -p "$(dirname "$output")"
 mv "$work/hook.so" "$output"
 
-for client in shellcase-usb shellcase-bt shellcase-wifi; do
+for client in shellcase-usb shellcase-bt shellcase-wifi shellcase-cell; do
     "$llvm/clang" --target=aarch64-linux-gnu --sysroot="$work" -fuse-ld=lld \
         -std=gnu11 -Wall -Wextra -Werror -O2 -fPIE -pie -nostdlib -mno-outline-atomics \
         -Wl,-z,max-page-size=16384 -Wl,--dynamic-linker=/lib/ld-linux-aarch64.so.1 \

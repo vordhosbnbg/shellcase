@@ -157,6 +157,29 @@ Open **Tools → Wi-Fi → Enable access** to share link information with **all 
 
 The bridge uses Android’s public Wi-Fi APIs. It does not expose raw 802.11 frames, monitor mode, channel tuning, injection or RF samples. [Android’s app policy](https://android.googlesource.com/platform/system/sepolicy/+/android16-release/private/app_neverallows.te) restricts low-level network sockets. [Shizuku](https://shizuku.rikka.app/introduction/) would require a separately authorized service and would still depend on device and driver support. An external [USB host](https://developer.android.com/develop/connectivity/usb/host) radio would need a compatible userspace driver for its chipset. Neither is required or included here.
 
+### Cellular
+
+Open **Tools → Cellular → Enable access** to share basic diagnostics with all Ubuntu commands and connected agents. Access starts off each time the app process starts. Wi-Fi access and location permission alone do not enable cellular sharing.
+
+| Ubuntu command | What it does |
+| --- | --- |
+| `shellcase-cell capabilities` | Check Android’s reported telephony, modem, eSIM and IMS support. Works with access off. |
+| `shellcase-cell status` | Check access. When enabled, report carrier, roaming, service state, mobile data state, technology and signal where available. |
+| `shellcase-cell signal` | Read the latest modem report, including [LTE](https://developer.android.com/reference/android/telephony/CellSignalStrengthLte) and [5G NR](https://developer.android.com/reference/android/telephony/CellSignalStrengthNr) power and quality measurements when reported. |
+| `shellcase-cell monitor --interval 2 --count 10` | Collect ten JSON lines two seconds apart. Omit the count to stream until interrupted. With cell details enabled, samples include cached registered cells so you can observe changes. |
+| `shellcase-cell cells` | Request updated serving and neighbouring cells for the active data subscription. Use `cells --cached` for Android’s last observations across radios. |
+| `shellcase-cell sims` | Show active SIM slots, eSIM status, active data selection, carrier and per-SIM signal. |
+| `shellcase-cell settings` | Request the phone’s mobile network settings. Changing networks may interrupt T3. |
+| `shellcase-cell test` | Request a connection test on both networks. Append `wifi` or `cellular` to test one. Read the result with `shellcase-cell test status`. |
+
+**Share cell details** allows cell and area IDs, bands and channel numbers. These can reveal your location. Grant precise location, enable Android Location and keep Shellcase in the foreground. Android [limits cell updates](https://developer.android.com/reference/android/telephony/TelephonyManager#getAllCellInfo()) and can return old or incomplete results. Check `age_ms` where present. The monitor never requests a refresh and can miss brief handovers. [Android’s displayed 5G icon](https://developer.android.com/reference/android/telephony/TelephonyDisplayInfo#OVERRIDE_NETWORK_TYPE_NR_NSA) can coexist with LTE as the reported data technology.
+
+**Share subscriptions** requires Android’s Phone permission. The bridge excludes phone numbers, subscriber and device identifiers, calls and messages. On Android 10–12 this permission also enables the data technology field. Android 13 and later support [basic phone state](https://developer.android.com/reference/android/Manifest.permission#READ_BASIC_PHONE_STATE) without that prompt.
+
+**Settings and network tests** wait up to 60 seconds for confirmation in **Tools → Cellular**. Each approved test looks up `connectivitycheck.gstatic.com` and requests its HTTPS `/generate_204` endpoint over the selected [Android network](https://developer.android.com/reference/android/net/Network). The test uses an existing Wi-Fi connection and can temporarily request a mobile data connection. Direct traffic may go outside your VPN and incur data charges. Shellcase does not change the default route or toggle mobile data. The timings include DNS resolution and the full HTTPS request, which can include cached lookups. A failed check means that particular endpoint was unreachable or gave an unexpected response.
+
+**Turn off access** ends monitoring, discards pending requests and test results, and clears both sharing options. Android permissions stay unchanged. The bridge offers no band locking, baseband commands or raw radio access.
+
 ## Integration boundary
 
 - [Gradle](../android/build.gradle) compiles the runtime, PTY, document path helper and native libraries from the [upstream Cortex 1.30.11 submodule](https://github.com/ssfuisu/cortex/tree/v1.30.11). Keeping the original Java packages preserves JNI lookup. Upstream's terminal activity, updater and tab lifecycle stay outside the APK.
@@ -185,6 +208,7 @@ The [Android host](../android/src/main/kotlin/com/vordhosbn/shellcase) is one Gr
 | [usb](../android/src/main/kotlin/com/vordhosbn/shellcase/usb) | Track Android attachment permissions, manage serial ports and send approved handles to the [Ubuntu client](../android/src/main/c/shellcase-usb.c) over a local socket restricted to the app UID. |
 | [bluetooth](../android/src/main/kotlin/com/vordhosbn/shellcase/bluetooth) | Check Android permissions and app-wide Bluetooth access, run discovery and serve Classic serial and BLE requests from [shellcase-bt](../android/src/main/c/shellcase-bt.c). |
 | [wifi](../android/src/main/kotlin/com/vordhosbn/shellcase/wifi) | Serve link samples and scans to [shellcase-wifi](../android/src/main/c/shellcase-wifi.c), queue phone confirmations and own the local hotspot reservation. |
+| [cellular](../android/src/main/kotlin/com/vordhosbn/shellcase/cellular) | Report Android telephony measurements to [shellcase-cell](../android/src/main/c/shellcase-cell.c) and run phone-approved connectivity tests on individual networks. |
 | [ui](../android/src/main/kotlin/com/vordhosbn/shellcase/ui) | Render the Host, Connect and Tools tabs, Ubuntu status and the task console. |
 
 When you tap the play icon on **Host**, [MainActivity](../android/src/main/kotlin/com/vordhosbn/shellcase/MainActivity.kt) sends a job to [HostService](../android/src/main/kotlin/com/vordhosbn/shellcase/HostService.kt). The service starts a [foreground notification](https://developer.android.com/develop/background-work/services/fgs/launch) and runs [HostRunner](../android/src/main/kotlin/com/vordhosbn/shellcase/HostRunner.kt) on a worker thread. The runner prepares Ubuntu and opens a terminal with the command defined by the T3 integration. The [launcher](../android/src/main/assets/shellcase) sets the physical home and working directory. [host.sh](../android/src/main/assets/host.sh) starts T3 directly or through the [Codex compatibility helper](../scripts/cortex-runtime.py) when Codex is installed. The host manages `~/provider.mjs`, `~/shellcase`, `~/host.sh`, `~/cortex-login.py` and `~/cortex-runtime.py`. Put personal scripts elsewhere.
@@ -207,6 +231,12 @@ An isolated Linux network test ran T3 behind Shellcase's Kotlin forwarder with s
 ./gradlew :android:assembleDebug :android:testDebugUnitTest :android:lintDebug
 SHELLCASE_TEST_T3="$(command -v t3)" SHELLCASE_TEST_CODEX="$(command -v codex)" python3 -m unittest discover -s tests
 ```
+
+### Cellular on Android 16 · 22 December 2026
+
+The signed in-place update kept the S22 Ultra’s T3 Connect pairing. The Ubuntu command lab could read capabilities with access off. Signal, monitoring and settings requests were denied until basic access was enabled. Three samples one second apart returned service and network information. The modem reported LTE power, quality, RSSI and signal-to-noise fields. The test recorded field names only.
+
+Cell identities, subscriptions and connection tests stayed off. The test did not exercise 5G readings, mobile data routing or settings changes.
 
 ### Wi-Fi on Android 16 · 22 December 2026
 

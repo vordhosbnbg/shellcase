@@ -1,6 +1,6 @@
 // Ubuntu client for the Android Wi-Fi bridge.
 #define COMMAND "shellcase-wifi"
-#include "bridge.h"
+#include "monitor.h"
 
 static void usage(FILE *out) {
     fprintf(out, "Usage: shellcase-wifi status | capabilities\n"
@@ -21,14 +21,7 @@ int main(int argc, char **argv) {
     const char *op = argv[1];
     char request[128];
     if (!strcmp(op, "monitor")) {
-        int interval = 0, count = 0;
-        for (int i = 2; i < argc; i += 2) {
-            if (i + 1 == argc) usage(stderr);
-            if (!strcmp(argv[i], "--interval") && !interval) interval = number(argv[i+1], 1, 60);
-            else if (!strcmp(argv[i], "--count") && !count) count = number(argv[i+1], 1, 3600);
-            else usage(stderr);
-        }
-        snprintf(request, sizeof(request), "monitor %d %d\n", interval ? interval : 2, count);
+        monitor_request(argc, argv, request, sizeof(request));
     } else if (!strcmp(op, "hotspot")) {
         const char *action = argc == 2 ? "status" : argv[2];
         if (argc > 3 || (strcmp(action, "status") && strcmp(action, "start") && strcmp(action, "stop")))
