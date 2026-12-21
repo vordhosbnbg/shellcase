@@ -1,4 +1,4 @@
-// Shared by the two standalone Ubuntu clients.
+// Shared by the standalone Ubuntu clients.
 #pragma once
 #define _GNU_SOURCE
 #include <errno.h>
@@ -96,7 +96,7 @@ static void stream(int sock, enum stream_mode mode) {
         if (!ready) return;
         if (fds[0].revents) {
             ssize_t n = read(sock, buf, sizeof(buf));
-            if (n < 0) die("USB stream");
+            if (n < 0) die("bridge stream");
             if (!n) {
                 if (mode == SERIAL) fail("Serial connection ended.");
                 if (mode == SUBSCRIBE) fail("Subscription ended.");

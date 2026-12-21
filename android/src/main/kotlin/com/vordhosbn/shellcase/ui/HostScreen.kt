@@ -47,6 +47,7 @@ class HostScreen(
     private val ubuntu = UbuntuScreen(activity, { back() }, { refresh() })
     private val usb = UsbSheet(activity)
     private val bluetooth = BluetoothSheet(activity)
+    private val wifi = WifiSheet(activity)
     private var lastState: State? = null
     var page = initialPage
         private set
@@ -57,7 +58,7 @@ class HostScreen(
         val page: Int, val status: String?, val running: Boolean, val online: Boolean,
         val task: Session?, val busy: Boolean, val filesAllowed: Boolean,
         val sharing: DirectSharing.State?, val connect: ConnectCard.Model?,
-        val ubuntu: UbuntuMonitor.State?, val usb: String?, val bluetooth: String?
+        val ubuntu: UbuntuMonitor.State?, val usb: String?, val bluetooth: String?, val wifi: String?
     )
 
     val root = column()
@@ -120,7 +121,8 @@ class HostScreen(
             sessions.task, sessions.busy, AndroidAccess.sharedFilesAllowed, sessions.sharing?.state, card,
             if (showingUbuntu) ubuntu.monitor.state else null,
             if (page == 2) usb.refresh(force || lastState?.page != page) else null,
-            if (page == 2) bluetooth.refresh(force || lastState?.page != page) else null)
+            if (page == 2) bluetooth.refresh(force || lastState?.page != page) else null,
+            if (page == 2) wifi.refresh(force || lastState?.page != page) else null)
         if (force || state != lastState) {
             if (state.page != lastState?.page) renderNavigation()
             lastState = state
@@ -129,12 +131,16 @@ class HostScreen(
         console.refresh()
     }
 
-    fun permissionResult(requestCode: Int) = bluetooth.permissionResult(requestCode)
+    fun permissionResult(requestCode: Int) {
+        bluetooth.permissionResult(requestCode)
+        wifi.permissionResult(requestCode)
+    }
 
     fun dismiss() {
         ubuntu.stop()
         usb.dismiss()
         bluetooth.dismiss()
+        wifi.dismiss()
         dialogs.dismiss()
         harnesses.dismiss()
         console.dismiss()
@@ -390,6 +396,7 @@ class HostScreen(
         }
         body.item(R.drawable.ic_usb, "USB devices", state.usb, R.drawable.ic_arrow) { usb.show() }
         body.item(R.drawable.ic_bluetooth, "Bluetooth", state.bluetooth, R.drawable.ic_arrow) { bluetooth.show() }
+        body.item(R.drawable.ic_wifi, "Wi-Fi", state.wifi, R.drawable.ic_arrow) { wifi.show() }
         body.item(R.drawable.ic_document, "Agent notes", "AGENTS.md", R.drawable.ic_arrow,
             ready && !state.busy) { dialogs.guide() }
 

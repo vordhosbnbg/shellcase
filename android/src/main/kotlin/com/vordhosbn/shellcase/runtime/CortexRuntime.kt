@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Build
 import com.vordhosbn.shellcase.bluetoothHost
 import com.vordhosbn.shellcase.usbHost
+import com.vordhosbn.shellcase.wifiHost
 import com.vordhosbn.shellcase.workspace.Workspace
 import org.cortex.terminal.pty.PtyProcess
 import org.cortex.terminal.runtime.BootstrapManager
@@ -43,6 +44,7 @@ class CortexRuntime(private val context: Context) {
         workspace.prepare(listOf("shellcase", "host.sh") + scripts, context.assets::open)
         workspace.installCommand("shellcase-usb", context.assets::open)
         workspace.installCommand("shellcase-bt", context.assets::open)
+        workspace.installCommand("shellcase-wifi", context.assets::open)
     }
 
     fun open(command: GuestCommand): GuestProcess =
@@ -65,6 +67,7 @@ class CortexRuntime(private val context: Context) {
         env.add("SHELLCASE_PHONE_NAME=${PhoneName.read(context)}")
         context.usbHost.socket?.let { env.add("SHELLCASE_USB_SOCKET=$it") }
         context.bluetoothHost.socket?.let { env.add("SHELLCASE_BT_SOCKET=$it") }
+        context.wifiHost.socket?.let { env.add("SHELLCASE_WIFI_SOCKET=$it") }
         // Cortex's emulator test settings for ARM binaries under Intel translation.
         if (Build.SUPPORTED_ABIS.first() == "x86_64") {
             env.addAll(listOf("OPENSSL_armcap=0", "GNUTLS_CPUID_OVERRIDE=0x1", "NETTLE_FAT_OVERRIDE=none"))

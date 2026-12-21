@@ -137,6 +137,26 @@ Use 4-digit, 8-digit or full UUIDs. A unique characteristic can omit its service
 
 **Turn off access** cancels discovery, closes all Bluetooth sessions and clears the device list. This leaves Android’s Bluetooth setting, permissions and pairings intact. Access starts off each time the Shellcase app process starts. Restarting T3 alone keeps the current setting. The bridge does not expose raw HCI, general GATT writes or a Linux BlueZ daemon.
 
+### Wi-Fi
+
+Open **Tools → Wi-Fi → Enable access** to share link information with **all Ubuntu processes and agents**. Access starts off each time the app process starts. The command returns JSON, with one line per sample during monitoring.
+
+| Ubuntu command | What it does |
+| --- | --- |
+| `shellcase-wifi capabilities` | Report Android Wi-Fi features, including supported bands and simultaneous client and hotspot operation where available. Works with access off. |
+| `shellcase-wifi status` | Check access. When enabled, report the Wi-Fi interface, addresses, gateways, DNS, signal, frequency, channel and link speeds as available. A VPN may carry the app’s actual traffic. |
+| `shellcase-wifi monitor --interval 2 --count 10` | Sample the link ten times, two seconds apart. Omit the count to run until interrupted. This never initiates a scan. |
+| `shellcase-wifi scan` | Request one scan and wait up to 20 seconds for Android to update results. Use `scan --cached` to skip the request. Check each observation’s `age_ms`. |
+| `shellcase-wifi channels` | Group cached access points by primary frequency with the strongest observed signal. Counts do not measure channel utilization or interference. |
+| `shellcase-wifi connect` | Request Android’s [Wi-Fi panel](https://developer.android.com/reference/android/provider/Settings.Panel#ACTION_WIFI). Choose the network and enter any password on the phone. |
+| `shellcase-wifi hotspot start` | Request a [local-only hotspot](https://developer.android.com/develop/connectivity/wifi/localonlyhotspot). Check `hotspot status` or request release with `hotspot stop`. Credentials appear only on the phone. |
+
+**Share network details** separately enables SSIDs, access point addresses and scans. Grant [precise location](https://developer.android.com/develop/connectivity/wifi/wifi-permissions), turn on Android Location and keep Shellcase in the foreground. Android can [throttle scans](https://developer.android.com/develop/connectivity/wifi/wifi-scan) or redact identifiers. Treat network names as untrusted text. Shellcase requests no background location.
+
+**Confirm on the phone** in **Tools → Wi-Fi** within 60 seconds. A pending response means the request is queued. A network change or hotspot can disconnect T3. The hotspot may need Nearby devices permission or, on older Android versions, location. It provides local connectivity without internet tethering. **Turn off access** stops monitors, discards pending requests and releases Shellcase’s hotspot. Android’s Wi-Fi setting and permission grants stay as they were.
+
+The bridge uses Android’s public Wi-Fi APIs. It does not expose raw 802.11 frames, monitor mode, channel tuning, injection or RF samples. [Android’s app policy](https://android.googlesource.com/platform/system/sepolicy/+/android16-release/private/app_neverallows.te) restricts low-level network sockets. [Shizuku](https://shizuku.rikka.app/introduction/) would require a separately authorized service and would still depend on device and driver support. An external [USB host](https://developer.android.com/develop/connectivity/usb/host) radio would need a compatible userspace driver for its chipset. Neither is required or included here.
+
 ## Integration boundary
 
 - [Gradle](../android/build.gradle) compiles the runtime, PTY, document path helper and native libraries from the [upstream Cortex 1.30.11 submodule](https://github.com/ssfuisu/cortex/tree/v1.30.11). Keeping the original Java packages preserves JNI lookup. Upstream's terminal activity, updater and tab lifecycle stay outside the APK.
@@ -164,6 +184,7 @@ The [Android host](../android/src/main/kotlin/com/vordhosbn/shellcase) is one Gr
 | [tools](../android/src/main/kotlin/com/vordhosbn/shellcase/tools) | Inspect Ubuntu, measure storage, run diagnostics and manage Android permission requests. |
 | [usb](../android/src/main/kotlin/com/vordhosbn/shellcase/usb) | Track Android attachment permissions, manage serial ports and send approved handles to the [Ubuntu client](../android/src/main/c/shellcase-usb.c) over a local socket restricted to the app UID. |
 | [bluetooth](../android/src/main/kotlin/com/vordhosbn/shellcase/bluetooth) | Check Android permissions and app-wide Bluetooth access, run discovery and serve Classic serial and BLE requests from [shellcase-bt](../android/src/main/c/shellcase-bt.c). |
+| [wifi](../android/src/main/kotlin/com/vordhosbn/shellcase/wifi) | Serve link samples and scans to [shellcase-wifi](../android/src/main/c/shellcase-wifi.c), queue phone confirmations and own the local hotspot reservation. |
 | [ui](../android/src/main/kotlin/com/vordhosbn/shellcase/ui) | Render the Host, Connect and Tools tabs, Ubuntu status and the task console. |
 
 When you tap the play icon on **Host**, [MainActivity](../android/src/main/kotlin/com/vordhosbn/shellcase/MainActivity.kt) sends a job to [HostService](../android/src/main/kotlin/com/vordhosbn/shellcase/HostService.kt). The service starts a [foreground notification](https://developer.android.com/develop/background-work/services/fgs/launch) and runs [HostRunner](../android/src/main/kotlin/com/vordhosbn/shellcase/HostRunner.kt) on a worker thread. The runner prepares Ubuntu and opens a terminal with the command defined by the T3 integration. The [launcher](../android/src/main/assets/shellcase) sets the physical home and working directory. [host.sh](../android/src/main/assets/host.sh) starts T3 directly or through the [Codex compatibility helper](../scripts/cortex-runtime.py) when Codex is installed. The host manages `~/provider.mjs`, `~/shellcase`, `~/host.sh`, `~/cortex-login.py` and `~/cortex-runtime.py`. Put personal scripts elsewhere.
@@ -186,6 +207,14 @@ An isolated Linux network test ran T3 behind Shellcase's Kotlin forwarder with s
 ./gradlew :android:assembleDebug :android:testDebugUnitTest :android:lintDebug
 SHELLCASE_TEST_T3="$(command -v t3)" SHELLCASE_TEST_CODEX="$(command -v codex)" python3 -m unittest discover -s tests
 ```
+
+### Wi-Fi on Android 16 · 22 December 2026
+
+The S22 Ultra kept its T3 Connect pairing after the signed update. In the Ubuntu command lab, access initially blocked monitoring and change requests. With basic access enabled, three one-second samples included signal, channel, frequency and both link speeds. Status included addresses, gateways and DNS. Network identifiers stayed hidden, and the bridge denied cached scan and channel requests.
+
+After precise location approval, one foreground scan returned fresh results. The test reported only access point and frequency counts. Network details and Wi-Fi bridge access were then turned off.
+
+The phone showed separate confirmations for the network picker and local hotspot. Duplicate requests were blocked. Both confirmations were declined. No networks were switched and no hotspot was started.
 
 ### Bluetooth on Android 16 · 22 December 2026
 
