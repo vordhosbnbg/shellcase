@@ -1,13 +1,12 @@
 #!/usr/bin/env bash
-# Build the Ubuntu hook and USB client with the NDK's LLVM tools and the
+# Build the Ubuntu hook and device clients with the NDK's LLVM tools and the
 # same glibc and headers that Shellcase installs in the guest.
 set -euo pipefail
 
 ndk=$1
 assets=$2
 output=$3
-usb_source=$4
-usb_output=$5
+clients=$4
 cortex=$(cd "$(dirname "$0")/../vendor/cortex" && pwd)
 cpp=$cortex/app/src/main/cpp
 tools=("$ndk"/toolchains/llvm/prebuilt/*/bin)
@@ -42,7 +41,10 @@ builtins=$("$llvm/clang" --target=aarch64-linux-android29 --print-libgcc-file-na
 mkdir -p "$(dirname "$output")"
 mv "$work/hook.so" "$output"
 
-"$llvm/clang" --target=aarch64-linux-gnu --sysroot="$work" -fuse-ld=lld \
-    -std=gnu11 -Wall -Wextra -Werror -O2 -fPIE -pie -nostdlib -mno-outline-atomics \
-    -Wl,-z,max-page-size=16384 -Wl,--dynamic-linker=/lib/ld-linux-aarch64.so.1 \
-    "$work/$lib/Scrt1.o" "$usb_source" "$work/$lib/libc_nonshared.a" "$work/$lib/libc.so.6" "$builtins" -o "$usb_output"
+for client in shellcase-usb shellcase-bt; do
+    "$llvm/clang" --target=aarch64-linux-gnu --sysroot="$work" -fuse-ld=lld \
+        -std=gnu11 -Wall -Wextra -Werror -O2 -fPIE -pie -nostdlib -mno-outline-atomics \
+        -Wl,-z,max-page-size=16384 -Wl,--dynamic-linker=/lib/ld-linux-aarch64.so.1 \
+        "$work/$lib/Scrt1.o" "$clients/$client.c" "$work/$lib/libc_nonshared.a" \
+        "$work/$lib/libc.so.6" "$builtins" -o "$(dirname "$output")/$client"
+done

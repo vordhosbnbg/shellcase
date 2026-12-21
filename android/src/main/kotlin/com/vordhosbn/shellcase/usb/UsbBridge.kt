@@ -1,40 +1,16 @@
 package com.vordhosbn.shellcase.usb
 
-import android.net.LocalServerSocket
 import android.net.LocalSocket
 import android.os.ParcelFileDescriptor
-import android.os.Process
 import com.hoho.android.usbserial.driver.UsbSerialPort
-import java.io.IOException
-import java.util.UUID
-import java.util.concurrent.Semaphore
+import com.vordhosbn.shellcase.runtime.bridgeRequest
+import com.vordhosbn.shellcase.runtime.listenLocal
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 
 /** One bounded ASCII request, then either a listing, one SCM_RIGHTS descriptor, or a byte stream. */
 internal class UsbBridge(private val host: UsbHost) {
-    fun listen(): String {
-        val name = "shellcase-usb-${UUID.randomUUID()}"
-        val server = LocalServerSocket(name)
-        val slots = Semaphore(8)
-        thread(name = "usb-accept", isDaemon = true) {
-            server.use {
-                while (true) {
-                    val client = try { server.accept() } catch (_: IOException) { break }
-                    if (runCatching { client.peerCredentials.uid }.getOrNull() != Process.myUid() || !slots.tryAcquire()) {
-                        runCatching { client.close() }
-                        continue
-                    }
-                    thread(name = "usb-client", isDaemon = true) {
-                        try { client.use { serve(it) } } catch (_: IOException) {
-                            // The guest exited or disconnected.
-                        } finally { slots.release() }
-                    }
-                }
-            }
-        }
-        return name
-    }
+    fun listen() = listenLocal("usb", ::serve)
 
     private fun serve(client: LocalSocket) {
         client.soTimeout = 5000
@@ -46,14 +22,7 @@ internal class UsbBridge(private val host: UsbHost) {
             output.write("OK\n".toByteArray())
         }
         try {
-            val request = StringBuilder()
-            while (true) {
-                val byte = input.read()
-                if (byte == 10) break
-                require(byte in 32..126 && request.length < 80) { "Invalid request." }
-                request.append(byte.toChar())
-            }
-            val fields = request.split(' ')
+            val fields = input.bridgeRequest()
             when (fields.first()) {
                 "LIST" -> {
                     require(fields.size == 1)

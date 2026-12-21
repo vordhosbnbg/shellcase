@@ -115,6 +115,28 @@ shellcase-usb exec 1 -- ./usb-descriptor
 
 The bridge does not change `/dev/bus/usb`, create a tty, mount camera storage or enable automatic discovery in `lsusb`. Avoid claiming interfaces that Android is using, especially mounted storage.
 
+### Bluetooth
+
+Open **Tools → Bluetooth → Enable access**. Accept [Android’s Nearby devices prompt](https://developer.android.com/develop/connectivity/bluetooth/bt-permissions) if asked. **All Ubuntu processes and connected agents can use every paired and discovered device** through the bridge until you turn access off. This includes sending serial data and configuring BLE notifications. Android still handles pairing and authentication.
+
+Enabling access lists paired devices. Discovery runs only when you tap **Scan nearby** or run `shellcase-bt scan`. Android runs Classic discovery and a simultaneous BLE scan on supported phones. On Android 10 and 11, tap **Scan nearby** to grant the location permission needed for discovery. On newer systems Shellcase declares that scans are never used to derive location, which can filter some beacons.
+
+Tap a device’s copy icon for an Ubuntu command, or use the current numeric ID in place of `1`. A new scan replaces previous unpaired results. Bluetooth names are supplied by nearby devices and can be misleading. Shellcase keeps Bluetooth addresses out of the command output.
+
+| Ubuntu command | Result |
+| --- | --- |
+| `shellcase-bt status` | Check app access, radio state, scan availability, paired count and active sessions. |
+| `shellcase-bt paired` | List paired devices with their numeric IDs, types and current state (`idle` or `busy`). |
+| `shellcase-bt scan` | Run one discovery round. Keep Bluetooth settings closed and wait for discovery to finish before connecting. |
+| `shellcase-bt serial 1` | Exchange binary stdin/stdout over secure RFCOMM. Pair in Android first. Defaults to the Serial Port Profile. Append a service UUID for a custom service. |
+| `shellcase-bt services 1` | Discover BLE services, characteristics and supported read or notification operations. |
+| `shellcase-bt read 1 180f/2a19` | Read the Battery Level characteristic if present. Returns hexadecimal bytes. |
+| `shellcase-bt subscribe 1 2a19` | Print one hexadecimal value per notification or indication until interrupted or disconnected. |
+
+Use 4-digit, 8-digit or full UUIDs. A unique characteristic can omit its service prefix. BLE commands open a fresh GATT session. Only one session per device can run at a time. Stop a subscription before reading another characteristic. Serial waits for one second of inactivity after stdin closes.
+
+**Turn off access** cancels discovery, closes all Bluetooth sessions and clears the device list. This leaves Android’s Bluetooth setting, permissions and pairings intact. Access starts off each time the Shellcase app process starts. Restarting T3 alone keeps the current setting. The bridge does not expose raw HCI, general GATT writes or a Linux BlueZ daemon.
+
 ## Integration boundary
 
 - [Gradle](../android/build.gradle) compiles the runtime, PTY, document path helper and native libraries from the [upstream Cortex 1.30.11 submodule](https://github.com/ssfuisu/cortex/tree/v1.30.11). Keeping the original Java packages preserves JNI lookup. Upstream's terminal activity, updater and tab lifecycle stay outside the APK.
@@ -141,6 +163,7 @@ The [Android host](../android/src/main/kotlin/com/vordhosbn/shellcase) is one Gr
 | [workspace](../android/src/main/kotlin/com/vordhosbn/shellcase/workspace/Workspace.kt) | Locate projects and tool homes under `~/.shellcase`. Refresh the managed scripts without overwriting projects or credentials. |
 | [tools](../android/src/main/kotlin/com/vordhosbn/shellcase/tools) | Inspect Ubuntu, measure storage, run diagnostics and manage Android permission requests. |
 | [usb](../android/src/main/kotlin/com/vordhosbn/shellcase/usb) | Track Android attachment permissions, manage serial ports and send approved handles to the [Ubuntu client](../android/src/main/c/shellcase-usb.c) over a local socket restricted to the app UID. |
+| [bluetooth](../android/src/main/kotlin/com/vordhosbn/shellcase/bluetooth) | Check Android permissions and app-wide Bluetooth access, run discovery and serve Classic serial and BLE requests from [shellcase-bt](../android/src/main/c/shellcase-bt.c). |
 | [ui](../android/src/main/kotlin/com/vordhosbn/shellcase/ui) | Render the Host, Connect and Tools tabs, Ubuntu status and the task console. |
 
 When you tap the play icon on **Host**, [MainActivity](../android/src/main/kotlin/com/vordhosbn/shellcase/MainActivity.kt) sends a job to [HostService](../android/src/main/kotlin/com/vordhosbn/shellcase/HostService.kt). The service starts a [foreground notification](https://developer.android.com/develop/background-work/services/fgs/launch) and runs [HostRunner](../android/src/main/kotlin/com/vordhosbn/shellcase/HostRunner.kt) on a worker thread. The runner prepares Ubuntu and opens a terminal with the command defined by the T3 integration. The [launcher](../android/src/main/assets/shellcase) sets the physical home and working directory. [host.sh](../android/src/main/assets/host.sh) starts T3 directly or through the [Codex compatibility helper](../scripts/cortex-runtime.py) when Codex is installed. The host manages `~/provider.mjs`, `~/shellcase`, `~/host.sh`, `~/cortex-login.py` and `~/cortex-runtime.py`. Put personal scripts elsewhere.
@@ -163,6 +186,12 @@ An isolated Linux network test ran T3 behind Shellcase's Kotlin forwarder with s
 ./gradlew :android:assembleDebug :android:testDebugUnitTest :android:lintDebug
 SHELLCASE_TEST_T3="$(command -v t3)" SHELLCASE_TEST_CODEX="$(command -v codex)" python3 -m unittest discover -s tests
 ```
+
+### Bluetooth on Android 16 · 22 December 2026
+
+The signed in-place update preserved the S22 Ultra's T3 Connect route. A Full access Codex session ran `shellcase-bt status` with access off. Paired listing and GATT service discovery were blocked. After Android approval, Codex could read the radio state and count paired devices. The USB client still reached the Android bridge.
+
+Local tests exercise device selection, unpairing, cancellation, UUID lookup and the native clients over simulated sockets. A physical serial adapter and a BLE peripheral are still needed to verify RFCOMM data transfer and GATT reads and notifications end to end.
 
 ### Upstream Cortex 1.30.11 · 21 December 2026
 

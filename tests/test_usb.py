@@ -1,53 +1,14 @@
-"""Exercise the actual Ubuntu command with a local stand-in for Android's USB host."""
+"""Exercise the USB client including descriptor passing and binary serial data."""
 import array
-import os
-from pathlib import Path
 import socket
-import subprocess
 import tempfile
-import unittest
-import uuid
+
+from device_client import DeviceClientTest
 
 
-ROOT = Path(__file__).resolve().parents[1]
-ASSETS = ROOT / 'android/src/main/assets'
-
-
-class UsbCommandTest(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        temp = tempfile.TemporaryDirectory()
-        cls.addClassCleanup(temp.cleanup)
-        cls.home = Path(temp.name)
-        cls.client = cls.home / '.shellcase/bin/shellcase-usb'
-        cls.client.parent.mkdir(parents=True)
-        subprocess.run(['cc', '-std=gnu11', '-Wall', '-Wextra', '-Werror', '-O2',
-                        ROOT / 'android/src/main/c/shellcase-usb.c', '-o', cls.client], check=True)
-
-    def setUp(self):
-        self.name = 'sc-' + uuid.uuid4().hex
-        self.listener = socket.socket(socket.AF_UNIX)
-        self.addCleanup(self.listener.close)
-        self.listener.bind('\0' + self.name)
-        self.listener.listen()
-        self.listener.settimeout(4)
-
-    def launch(self, *args):
-        env = dict(os.environ, SHELLCASE_HOME=str(self.home), SHELLCASE_USB_SOCKET=self.name)
-        child = subprocess.Popen(['bash', ASSETS / 'shellcase', 'shellcase-usb', *args],
-                                 env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-        self.addCleanup(child.communicate)
-        self.addCleanup(child.kill)
-        return child
-
-    def request(self, expected, *args):
-        child = self.launch(*args)
-        peer, _ = self.listener.accept()
-        self.addCleanup(peer.close)
-        peer.settimeout(3)
-        with peer.makefile('rb') as command:
-            self.assertEqual(expected + b'\n', command.readline())
-        return child, peer
+class UsbCommandTest(DeviceClientTest):
+    command = 'shellcase-usb'
+    variable = 'SHELLCASE_USB_SOCKET'
 
     def test_list_and_denied(self):
         child, peer = self.request(b'LIST', 'list')

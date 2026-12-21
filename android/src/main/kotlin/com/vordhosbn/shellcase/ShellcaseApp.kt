@@ -2,11 +2,14 @@ package com.vordhosbn.shellcase
 
 import android.app.Application
 import android.content.Context
+import com.vordhosbn.shellcase.bluetooth.BluetoothHost
 import com.vordhosbn.shellcase.usb.UsbHost
 
 class ShellcaseApp : Application() {
     // One set of attachment grants across activities and the running T3 service.
     internal val usb by lazy { UsbHost(this) }
+    internal val bluetooth by lazy { BluetoothHost(this) }
 }
 
 internal val Context.usbHost get() = (applicationContext as ShellcaseApp).usb
+internal val Context.bluetoothHost get() = (applicationContext as ShellcaseApp).bluetooth

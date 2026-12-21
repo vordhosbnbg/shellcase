@@ -47,6 +47,11 @@ class MainActivity : Activity() {
         if (job == Job.SERVE) AndroidAccess.requestNotifications(this)
     }
 
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        screen.permissionResult(requestCode)
+    }
+
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putInt("page", screen.page)
         super.onSaveInstanceState(outState)

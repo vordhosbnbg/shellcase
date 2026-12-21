@@ -156,8 +156,7 @@ def buildCortexHook = tasks.register('buildCortexHook', Exec) {
     def script = rootProject.file('scripts/build-cortex-hook.sh')
     def ndk = androidComponents.sdkComponents.sdkDirectory.get().dir("ndk/${android.ndkVersion}")
     def hook = hookAssets.get().file('libcortex-hook-arm64.so').asFile
-    def usb = hookAssets.get().file('shellcase-usb').asFile
-    def client = file('src/main/c/shellcase-usb.c')
+    def clients = file('src/main/c')
     inputs.property('ndkVersion', android.ndkVersion)
     inputs.files(script, rootProject.file('vendor/cortex/scripts/build-gosys.sh'),
             ubuntuAssets.get().file('bootstrap-arm64.tar.zst'), ubuntuAssets.get().file('devpkgs-arm64.tar'))
@@ -165,9 +164,9 @@ def buildCortexHook = tasks.register('buildCortexHook', Exec) {
         include 'cortex-hook.c', 'exec_sites.h', 'hook/**', 'gosys/**'
         exclude 'gosys/gosys_blob.h'
     }).withPathSensitivity(PathSensitivity.RELATIVE)
-    inputs.file(client)
-    outputs.files(hook, usb)
-    commandLine 'bash', script, ndk.asFile, ubuntuAssets.get().asFile, hook, client, usb
+    inputs.dir(clients).withPathSensitivity(PathSensitivity.RELATIVE)
+    outputs.files(hook, hookAssets.get().file('shellcase-usb'), hookAssets.get().file('shellcase-bt'))
+    commandLine 'bash', script, ndk.asFile, ubuntuAssets.get().asFile, hook, clients
 }
 tasks.named('preBuild') { dependsOn runtimeSources, buildCortexHook, hostAssets, compileVectors }
 dependencies {

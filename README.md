@@ -38,7 +38,7 @@ Install the signed ARM64 APK from the [latest release](https://github.com/vordho
 3. Start T3 on **Host**. When **Online** appears, tap the agent to [sign in](docs/android-host.md#harnesses).
 4. For [direct pairing](docs/android-host.md#direct-pairing), open **Connect**. Keep **This device** for a client on the phone, or choose a trusted Wi-Fi or VPN address and confirm sharing. Tap **Create token** and enter the address and one-time token in T3. Direct connections use plain HTTP.
 
-Run `pwd && uname -m` in **Tools → Run command** to check your workspace and CPU architecture. **Tools** also lets you grant optional access to [shared files](docs/android-host.md#optional-access) and [USB devices](docs/android-host.md#usb-devices).
+Run `pwd && uname -m` in **Tools → Run command** to check your workspace and CPU architecture. **Tools** also lets you grant optional access to [shared files](docs/android-host.md#optional-access), [USB devices](docs/android-host.md#usb-devices) and [Bluetooth](docs/android-host.md#bluetooth).
 
 ## Build from source
 
