@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the fork's Ubuntu preload library with the NDK's LLVM tools and the
+# Build Cortex's Ubuntu preload library with the NDK's LLVM tools and the
 # same glibc and headers that Shellcase installs in the guest.
 set -euo pipefail
 
@@ -35,7 +35,7 @@ builtins=$("$llvm/clang" --target=aarch64-linux-android29 --print-libgcc-file-na
     -o "$work/hook.so" "$work/cortex-hook.c" "$work/$lib/libc_nonshared.a" \
     "$work/$lib/libc.so.6" "$builtins"
 
-# Cortex can also compile without Go support. Fail before packaging such a build.
-"$llvm/llvm-nm" "$work/hook.so" | grep -w go_dynamic_call >/dev/null
+# Cortex can also compile without Go support. Require the embedded syscall handler.
+"$llvm/llvm-nm" "$work/hook.so" | grep -w gosys_blob >/dev/null
 mkdir -p "$(dirname "$output")"
 mv "$work/hook.so" "$output"

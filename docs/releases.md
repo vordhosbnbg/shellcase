@@ -88,7 +88,7 @@ For a production APK from [GitHub Releases](https://github.com/vordhosbnbg/shell
 
 ## Distribution review
 
-The ARM64 APK includes [Shellcase's Cortex 1.30.8 fork](android-host.md#integration-boundary), its [Apache 2.0 license](https://www.apache.org/licenses/LICENSE-2.0) and the font notices. CI compares the hook in each APK with the library built from the pinned submodule. The pinned bootstrap contains 89 Ubuntu package records, the development overlay five and the runtime overlay one. All 95 have copyright paths under `/usr/share/doc` in the combined archives. Cortex [patches the dynamic loader](https://github.com/ssfuisu/cortex/blob/v1.30.8/scripts/patch-bootstrap-ld.py) and [adjusts overlay dependency metadata](https://github.com/ssfuisu/cortex/blob/v1.30.8/scripts/build-dev-overlay.py). T3 and the coding agents download separately during setup.
+The ARM64 APK includes [the upstream Cortex 1.30.11 runtime](android-host.md#integration-boundary), its [Apache 2.0 license](https://www.apache.org/licenses/LICENSE-2.0) and the font notices. CI compares the hook in each APK with the library built from the pinned submodule. The pinned bootstrap contains 89 Ubuntu package records, the development overlay five and the runtime overlay one. All 95 have copyright paths under `/usr/share/doc` in the combined archives. Cortex [patches the dynamic loader](https://github.com/ssfuisu/cortex/blob/v1.30.11/scripts/patch-bootstrap-ld.py) and [adjusts overlay dependency metadata](https://github.com/ssfuisu/cortex/blob/v1.30.11/scripts/build-dev-overlay.py). T3 and the coding agents download separately during setup.
 
 Before distributing APKs, including through public CI artifacts, review the following items again whenever the runtime changes.
 

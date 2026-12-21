@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Switched to upstream Cortex 1.30.11. Antigravity 1.6.0 keeps Bash support, and existing Ubuntu installations update in place.
 - Tap **Ubuntu** on **Host** to see the installed distribution, storage usage, network settings and Android directory access. Run diagnostics for Bash, package tools, workspace permissions and DNS even when T3 is stopped.
 
 ## 0.3.0 - 2026-12-20

@@ -43,14 +43,14 @@ def runtimeSources = tasks.register('runtimeSources', Sync) {
     into layout.buildDirectory.dir('runtime-sources')
 }
 
-def cortexVersion = '1.30.8'
+def cortexVersion = '1.30.11'
 def upstreamApk = rootProject.file("build/downloads/cortex-${cortexVersion}.apk")
 def bootstrapFiles = ['bootstrap-arm64.tar.zst', 'devpkgs-arm64.tar', 'runtimepkgs-arm64.tar']
 def ubuntuAssets = layout.buildDirectory.dir('ubuntu-assets')
 def hookAssets = layout.buildDirectory.dir('hook-assets')
 def prepareBootstrap = tasks.register('prepareBootstrap') {
     def url = "https://github.com/ssfuisu/cortex/releases/download/v${cortexVersion}/Cortex-arm64-v8a-signed.apk"
-    def expected = '946790a29c60e720686fcd2f92bf996ce15527b1d3d846a79da2368bf508eff5'
+    def expected = '6476cc875657ebc7111303fc4e8251fa37301184d2e48f0c8668cdfa3439fc8d'
     inputs.property('digest', expected)
     inputs.property('archives', bootstrapFiles)
     outputs.dir(ubuntuAssets)

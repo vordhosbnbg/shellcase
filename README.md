@@ -42,7 +42,7 @@ Run `pwd && uname -m` in **Tools → Run command** to check your workspace and C
 
 ## Build from source
 
-Use Linux with Bash, GNU coreutils, GNU tar and `zstd`, plus JDK 17, Android SDK 35, CMake 3.22.1 and NDK 30.0.16248370. Set `ANDROID_HOME` to your SDK directory. Gradle builds the Ubuntu hook from the [pinned Cortex fork](docs/android-host.md#integration-boundary) using the NDK's LLVM tools.
+Use Linux with Bash, GNU coreutils, GNU tar and `zstd`, plus JDK 17, Android SDK 35, CMake 3.22.1 and NDK 30.0.16248370. Set `ANDROID_HOME` to your SDK directory. Gradle builds the Ubuntu hook from the [pinned upstream Cortex source](docs/android-host.md#integration-boundary) using the NDK's LLVM tools.
 
 ```sh
 git clone --recurse-submodules https://github.com/vordhosbnbg/shellcase.git
