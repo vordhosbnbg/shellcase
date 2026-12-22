@@ -50,6 +50,7 @@ class HostScreen(
     private val wifi = WifiSheet(activity)
     private val cellular = CellSheet(activity)
     private val nfc = NfcSheet(activity)
+    private val gps = GpsSheet(activity)
     private var lastState: State? = null
     var page = initialPage
         private set
@@ -61,7 +62,7 @@ class HostScreen(
         val task: Session?, val busy: Boolean, val filesAllowed: Boolean,
         val sharing: DirectSharing.State?, val connect: ConnectCard.Model?,
         val ubuntu: UbuntuMonitor.State?, val usb: String?, val bluetooth: String?, val wifi: String?,
-        val cellular: String?, val nfc: String?
+        val cellular: String?, val nfc: String?, val gps: String?
     )
 
     val root = column()
@@ -114,6 +115,7 @@ class HostScreen(
 
     fun pause() {
         nfc.pause()
+        gps.pause()
         if (showingUbuntu) ubuntu.stop()
     }
 
@@ -128,7 +130,8 @@ class HostScreen(
             if (page == 2) bluetooth.refresh(force || lastState?.page != page) else null,
             if (page == 2) wifi.refresh(force || lastState?.page != page) else null,
             if (page == 2) cellular.refresh(force || lastState?.page != page) else null,
-            if (page == 2) nfc.refresh(force || lastState?.page != page) else null)
+            if (page == 2) nfc.refresh(force || lastState?.page != page) else null,
+            if (page == 2) gps.refresh(force || lastState?.page != page) else null)
         if (force || state != lastState) {
             if (state.page != lastState?.page) renderNavigation()
             lastState = state
@@ -141,6 +144,7 @@ class HostScreen(
         bluetooth.permissionResult(requestCode)
         wifi.permissionResult(requestCode)
         cellular.permissionResult(requestCode)
+        gps.permissionResult(requestCode)
     }
 
     fun dismiss() {
@@ -150,6 +154,7 @@ class HostScreen(
         wifi.dismiss()
         cellular.dismiss()
         nfc.dismiss()
+        gps.dismiss()
         dialogs.dismiss()
         harnesses.dismiss()
         console.dismiss()
@@ -408,6 +413,7 @@ class HostScreen(
         body.item(R.drawable.ic_wifi, "Wi-Fi", state.wifi, R.drawable.ic_arrow) { wifi.show() }
         body.item(R.drawable.ic_cellular, "Cellular", state.cellular, R.drawable.ic_arrow) { cellular.show() }
         body.item(R.drawable.ic_nfc, "NFC", state.nfc, R.drawable.ic_arrow) { nfc.show() }
+        body.item(R.drawable.ic_gps, "GPS", state.gps, R.drawable.ic_arrow) { gps.show() }
         body.item(R.drawable.ic_document, "Agent notes", "AGENTS.md", R.drawable.ic_arrow,
             ready && !state.busy) { dialogs.guide() }
 

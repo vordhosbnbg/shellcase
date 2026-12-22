@@ -71,7 +71,10 @@ class HostService : Service() {
         val action = intent?.action
         if (action == "STOP" || action == "STOP_SHARING") {
             if (action == "STOP_SHARING") sessions.sharing?.stop()
-            else if (sessions.canStopAll) sessions.stopAll()
+            else if (sessions.canStopAll) {
+                gpsHost.stop()
+                sessions.stopAll()
+            }
             settle()
             return START_NOT_STICKY
         }

@@ -201,6 +201,30 @@ Open **Tools → Cellular → Enable access** to share basic diagnostics with al
 
 Only send commands you understand to tags you control. Protocol commands can cause permanent changes. If a write is interrupted, read the tag again before retrying. Shellcase does not offer tag formatting, permanent locking or card emulation.
 
+### GPS
+
+Open **Tools → GPS** and grant precise location if prompted. GPS sharing starts off, even when Shellcase already has permission for Wi-Fi or cellular diagnostics. Choose a mode on the phone.
+
+- **While open** stops when you close the GPS screen, leave Shellcase or lock the phone. Run commands from a connected T3 session.
+- **Background** asks for confirmation and keeps sharing through a dedicated [Android location foreground service](https://developer.android.com/develop/background-work/services/fgs/service-types#location). Notifications must be enabled. Tap **Stop GPS** in the notification or on the GPS screen to end sharing independently of T3. Restarting the app process never restores sharing.
+
+**All Ubuntu processes and connected agents can use the receiver while sharing.** Shellcase keeps no track history. A command that prints positions, NMEA or raw measurements can still put sensitive data into terminal output and agent transcripts. Use `shellcase-gps status` for a check without coordinates. It reports the age of the last fix, time to first fix and signal counts as they become available. Multiple frequencies can count as separate signals.
+
+| Ubuntu command | Result |
+| --- | --- |
+| `shellcase-gps capabilities` | Receiver hardware and [GNSS capabilities](https://developer.android.com/reference/android/location/GnssCapabilities) where reported. This and `status` also work with sharing off. |
+| `shellcase-gps fix --timeout 90` | Wait for a fresh GPS position. Returns latitude, longitude, timestamp, age, mock flag and available accuracy, altitude, speed and bearing fields. |
+| `shellcase-gps monitor --interval 5 --count 3` | Stream three new fixes at least five seconds apart. The minimum interval is 1 second and the maximum is 60. |
+| `shellcase-gps satellites` | Next satellite report with constellation, satellite ID, signal strength, azimuth, elevation, frequency when available and use in the fix. |
+| `shellcase-gps nmea --count 10` | Plain NMEA sentences with CRLF line endings. |
+| `shellcase-gps raw --count 1` | Receiver clock and [GNSS measurements](https://developer.android.com/develop/sensors-and-location/sensors/gnss) including timing, pseudorange rate and valid accumulated delta range. |
+| `shellcase-gps navigation --count 1` | Navigation messages with Android type and status, satellite and message IDs and Base64 data. |
+| `shellcase-gps settings` | Request Android Location settings. Confirm on the phone within 60 seconds. This never starts sharing. |
+
+Output is one JSON object per line except for NMEA. Data commands wait up to 60 seconds for the **first** sample. Set `--timeout` to 1–300 seconds. Streams run until interrupted or sharing ends unless you give a count of 1–3,600. Slow consumers can miss samples. A clear view of the sky helps. Some receivers never deliver certain streams even when Android accepts the request.
+
+The bridge uses Android's [LocationManager](https://developer.android.com/reference/android/location/LocationManager). It provides no RF samples or direct receiver control. Shellcase does not start a network listener. A desktop [gpsd](https://gpsd.gitlab.io/gpsd/gpsd.html) test accepted synthetic NMEA from the client through a raw pseudo-terminal. Running gpsd inside the phone's Ubuntu environment remains unverified.
+
 ## Integration boundary
 
 - [Gradle](../android/build.gradle) compiles the runtime, PTY, document path helper and native libraries from the [upstream Cortex 1.30.11 submodule](https://github.com/ssfuisu/cortex/tree/v1.30.11). Keeping the original Java packages preserves JNI lookup. Upstream's terminal activity, updater and tab lifecycle stay outside the APK.
@@ -231,6 +255,7 @@ The [Android host](../android/src/main/kotlin/com/vordhosbn/shellcase) is one Gr
 | [wifi](../android/src/main/kotlin/com/vordhosbn/shellcase/wifi) | Serve link samples and scans to [shellcase-wifi](../android/src/main/c/shellcase-wifi.c), queue phone confirmations and own the local hotspot reservation. |
 | [cellular](../android/src/main/kotlin/com/vordhosbn/shellcase/cellular) | Report Android telephony measurements to [shellcase-cell](../android/src/main/c/shellcase-cell.c) and run phone-approved connectivity tests on individual networks. |
 | [nfc](../android/src/main/kotlin/com/vordhosbn/shellcase/nfc) | Manage foreground tag discovery, NDEF records and per-tap approvals for [shellcase-nfc](../android/src/main/c/shellcase-nfc.c). |
+| [gps](../android/src/main/kotlin/com/vordhosbn/shellcase/gps) | Manage GPS sharing, the location service and GNSS subscriptions for [shellcase-gps](../android/src/main/c/shellcase-gps.c). |
 | [ui](../android/src/main/kotlin/com/vordhosbn/shellcase/ui) | Render the Host, Connect and Tools tabs, Ubuntu status and the task console. |
 
 When you tap the play icon on **Host**, [MainActivity](../android/src/main/kotlin/com/vordhosbn/shellcase/MainActivity.kt) sends a job to [HostService](../android/src/main/kotlin/com/vordhosbn/shellcase/HostService.kt). The service starts a [foreground notification](https://developer.android.com/develop/background-work/services/fgs/launch) and runs [HostRunner](../android/src/main/kotlin/com/vordhosbn/shellcase/HostRunner.kt) on a worker thread. The runner prepares Ubuntu and opens a terminal with the command defined by the T3 integration. The [launcher](../android/src/main/assets/shellcase) sets the physical home and working directory. [host.sh](../android/src/main/assets/host.sh) starts T3 directly or through the [Codex compatibility helper](../scripts/cortex-runtime.py) when Codex is installed. The host manages `~/provider.mjs`, `~/shellcase`, `~/host.sh`, `~/cortex-login.py` and `~/cortex-runtime.py`. Put personal scripts elsewhere.
@@ -253,6 +278,12 @@ An isolated Linux network test ran T3 behind Shellcase's Kotlin forwarder with s
 ./gradlew :android:assembleDebug :android:testDebugUnitTest :android:lintDebug
 SHELLCASE_TEST_T3="$(command -v t3)" SHELLCASE_TEST_CODEX="$(command -v codex)" python3 -m unittest discover -s tests
 ```
+
+### GPS on Android 16 · 22 December 2026
+
+The S22 Ultra retained its T3 Connect pairing after the signed update. With precise location already granted, Ubuntu could read capabilities and status. All six receiver commands were denied until sharing started. The first **While open** check saw one signal and timed out waiting for a fix. A repeat with better reception returned a fresh fix, two monitoring updates, NMEA, navigation messages and 12 raw measurement reports. Closing the GPS screen ended a running monitor and reopening the screen left sharing off.
+
+**Background** sharing required confirmation. With Shellcase off screen, Android showed a separate GPS foreground service and the Ubuntu command lab received a fresh fix, two monitoring updates, satellite status, NMEA and navigation messages. The request for ten raw reports did not finish within the test window. **Stop GPS** in the app ended the stream, removed the GPS service and blocked all six data commands again. T3 stayed online. The test discarded coordinates and message contents on the phone.
 
 ### NFC on Android 16 · 22 December 2026
 
