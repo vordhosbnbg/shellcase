@@ -10,6 +10,9 @@ import java.io.DataOutputStream
 import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 class MicTest {
     private val levels = MicOptions(1)
@@ -102,6 +105,87 @@ class MicTest {
             assertEquals(setOf("peak_dbfs", "rms_dbfs", "elapsed_ms"), row.keySet())
             assertEquals(-6.0, row.getDouble("rms_dbfs"), 0.0)
         }
+    }
+
+    @Test(timeout = 3000) fun previewIsImmediateButSharingWaitsAndResetsBetweenRequests() {
+        assertNotNull(MicFeed(levels, MicMode.PREVIEW, 0).awaitDemand { 0 })
+        assertNull(MicFeed(levels, MicMode.BACKGROUND, 0).awaitDemand { 900000 })
+        for (mode in listOf(MicMode.VISIBLE, MicMode.BACKGROUND)) {
+            val feed = MicFeed(levels, mode, 0)
+            val out = DataOutputStream(ByteArrayOutputStream())
+            val thread = Executors.newSingleThreadExecutor()
+            try {
+                fun start() = thread.submit<Long?> { feed.awaitDemand { 0 } }
+                val first = start()
+                assertThrows(MicError::class.java) {
+                    feed.send(command("stream 1 0 0"), out) { true }
+                }
+                assertFalse(first.isDone)
+                var last = -1L
+                repeat(2) { i ->
+                    val pending = if (i == 0) first else start()
+                    val pcm = ByteArray(levels.blockBytes)
+                    var sentAt = -1
+                    var delivered = false
+                    feed.send(command("levels 1 100 json"), out) {
+                        if (feed.readerCount > 0) {
+                            val epoch = requireNotNull(pending.get(1, TimeUnit.SECONDS))
+                            if (!delivered) {
+                                assertNotEquals(last, epoch)
+                                repeat(6) { feed.publish(pcm, Levels.measure(pcm), last) }
+                                last = epoch
+                                delivered = true
+                            }
+                            if (out.size() > 0 && out.size() != sentAt) {
+                                sentAt = out.size()
+                                feed.publish(pcm, Levels.measure(pcm), epoch)
+                            }
+                        }
+                        true
+                    }
+                    assertFalse(feed.demanded(last, 0))
+                    assertEquals(0, feed.readerCount)
+                }
+                val waiting = start()
+                feed.close()
+                assertNull(waiting.get(1, TimeUnit.SECONDS))
+            } finally { thread.shutdownNow() }
+        }
+    }
+
+    @Test(timeout = 3000) fun disconnectingOneReaderKeepsTheRecorderForTheOther() {
+        val feed = MicFeed(levels, MicMode.BACKGROUND, 0)
+        val workers = Executors.newFixedThreadPool(2)
+        val headers = CountDownLatch(2)
+        fun reader(disconnect: CountDownLatch) = workers.submit {
+            val socket = object : java.io.OutputStream() {
+                override fun write(b: Int) {
+                    headers.countDown()
+                    disconnect.await()
+                    throw IOException("Disconnected")
+                }
+            }
+            assertThrows(IOException::class.java) {
+                feed.send(command("levels 1 100 json"), DataOutputStream(socket)) { true }
+            }
+        }
+        try {
+            val a = CountDownLatch(1)
+            val b = CountDownLatch(1)
+            val first = reader(a)
+            val second = reader(b)
+            assertTrue(headers.await(1, TimeUnit.SECONDS))
+            val epoch = requireNotNull(feed.awaitDemand { 0 })
+            assertEquals(2, feed.readerCount)
+            a.countDown()
+            first.get(1, TimeUnit.SECONDS)
+            assertEquals(1, feed.readerCount)
+            assertTrue(feed.demanded(epoch, 0))
+            b.countDown()
+            second.get(1, TimeUnit.SECONDS)
+            assertEquals(0, feed.readerCount)
+            assertFalse(feed.demanded(epoch, 0))
+        } finally { workers.shutdownNow() }
     }
 
     @Test(timeout = 3000) fun exactFiniteRawAndWavStreams() {

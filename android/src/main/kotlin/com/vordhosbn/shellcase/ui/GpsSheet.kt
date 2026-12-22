@@ -48,7 +48,7 @@ internal class GpsSheet(activity: Activity) : Sheets(activity) {
                     "Last fix ${(SystemClock.elapsedRealtime() - it).coerceAtLeast(0) / 1000}s ago"
                 } ?: "Waiting for a fix"
                 val satellites = session.satellites?.let { " · ${it.first} signals · ${it.second} used" }.orEmpty()
-                val detail = "$fix$satellites"
+                val detail = if (session.clientCount == 0) "Ready · GPS idle" else "In use · $fix$satellites"
                 if (summary?.text != detail) summary?.text = detail
             }
         }
@@ -93,7 +93,7 @@ internal class GpsSheet(activity: Activity) : Sheets(activity) {
             != PackageManager.PERMISSION_GRANTED) {
             activity.requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), NOTIFICATIONS)
         } else if (!GpsService.canNotify(activity)) {
-            message("Enable GPS sharing notifications to use background GPS.")
+            message("Enable GPS sharing notifications to use GPS on demand.")
             open(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, activity.packageName))
         } else {
             confirming = true
@@ -106,12 +106,12 @@ internal class GpsSheet(activity: Activity) : Sheets(activity) {
         summary = null
         if (state.session != null || state.starting) {
             val background = state.session?.mode == GpsMode.BACKGROUND || state.starting
-            item(R.drawable.ic_stop, "Stop GPS", if (background) "Sharing in background" else "Sharing while open") {
+            item(R.drawable.ic_stop, "Stop GPS", if (background) "On demand" else "Sharing while open") {
                 host.stop()
                 refresh(true)
             }
-            summary = note(if (state.starting) "Starting…" else "Waiting for a fix")
-            note(if (background) "Sharing continues when you leave. Stop it here or from the notification."
+            summary = note(if (state.starting) "Starting…" else "Ready · GPS idle")
+            note(if (background) "GPS runs only during a request, even when locked. Stop it here or from the notification."
                 else "Leaving this screen stops GPS sharing.")
             item(R.drawable.ic_terminal, "shellcase-gps status", "Copy the Ubuntu command", R.drawable.ic_copy) {
                 copy("GPS command", "shellcase-gps status")
@@ -126,8 +126,8 @@ internal class GpsSheet(activity: Activity) : Sheets(activity) {
                         Manifest.permission.ACCESS_FINE_LOCATION), LOCATION)
                 }
                 confirming -> {
-                    note("GPS will keep running when you leave Shellcase or lock the phone. This uses more battery. Stop sharing here or from the notification.")
-                    button("Start background sharing", R.drawable.ic_gps) {
+                    note("Agents can request GPS even when locked. The receiver stops after the last request. Stop sharing here or from the notification.")
+                    button("Allow on demand", R.drawable.ic_gps) {
                         confirming = false
                         host.startBackground()
                         refresh(true)
@@ -143,7 +143,7 @@ internal class GpsSheet(activity: Activity) : Sheets(activity) {
                         host.start(activity, GpsMode.VISIBLE)
                         refresh(true)
                     }
-                    item(R.drawable.ic_gps, "Background", "Keep sharing until stopped", R.drawable.ic_arrow) {
+                    item(R.drawable.ic_gps, "On demand", "Available even when locked", R.drawable.ic_arrow) {
                         background()
                     }
                 }

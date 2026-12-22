@@ -2,12 +2,14 @@
 
 ## Unreleased
 
+- Added **On demand** sharing. The Access tab shows which grants are ready and which are in use. The microphone, GPS and cellular listener now stop between requests.
+- Added `shellcase-access request FEATURE` to ask for approval on the phone. For supported features, allow one data command or 15 minutes. Microphone requests default to levels only.
 - Moved device sharing to **Access**. See active grants from any tab, stop them individually or together and check sharing with `shellcase-access status`. Open the dashboard with `shellcase-open access`. **Tools** now includes a shortcut to Ubuntu diagnostics.
-- Added **Access → Microphone** and `shellcase-mic` for local preview, levels-only monitoring, WAV recording and live PCM streams. Choose an input and auto-stop timer, then share while open or in the background.
-- Added **Access → Camera** and `shellcase-camera` for lens discovery, local preview, JPEG and DNG photos, and manual capture settings. Share one camera while open or start background sharing on the phone.
+- Added **Access → Microphone** and `shellcase-mic` for local preview, levels-only monitoring, WAV recording and live PCM streams. Choose an input and auto-stop timer, then share while open or on demand.
+- Added **Access → Camera** and `shellcase-camera` for lens discovery, local preview, JPEG and DNG photos, and manual capture settings. Share one camera while open or enable on-demand sharing on the phone.
 - Added `shellcase-open` to navigate to a Shellcase screen or request it through a notification. Opening a screen never grants access.
-- Added **Access → Sensors** and `shellcase-sensors` for live previews and multi-sensor recording in JSON, NDJSON or CSV. Choose foreground or background sharing, with separate opt-ins for steps and experimental vendor sensors.
-- Added **Access → GPS** and `shellcase-gps` for fresh fixes, satellite status, NMEA and supported GNSS streams. Share while the GPS screen is open or start background sharing with a separate stop notification. Sharing starts off.
+- Added **Access → Sensors** and `shellcase-sensors` for live previews and multi-sensor recording in JSON, NDJSON or CSV. Choose while-open or on-demand sharing, with separate opt-ins for steps and experimental vendor sensors.
+- Added **Access → GPS** and `shellcase-gps` for fresh fixes, satellite status, NMEA and supported GNSS streams. Share while the GPS screen is open or enable on-demand sharing with a separate stop notification. Sharing starts off.
 - Added **Access → NFC** and `shellcase-nfc` to identify tags, read NDEF records and monitor taps. Writing a text or URL record and sending protocol commands require confirmation for the specific tap. Closing the screen stops the reader.
 - Added **Access → Cellular** and `shellcase-cell` for carrier, signal and cell monitoring. Share nearby cell and SIM details separately. Confirm DNS and HTTPS tests on the phone to compare Wi-Fi and mobile data.
 - Added **Access → Wi-Fi** and `shellcase-wifi` for link monitoring, network scans and channel summaries. Network details are optional. Requests to choose a network or manage a local hotspot require confirmation on the phone.

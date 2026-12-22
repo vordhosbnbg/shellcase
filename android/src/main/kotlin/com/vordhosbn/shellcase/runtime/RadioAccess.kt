@@ -1,12 +1,15 @@
 package com.vordhosbn.shellcase.runtime
 
+import com.vordhosbn.shellcase.access.Usage
 import java.util.concurrent.CountDownLatch
 
 internal class RadioRequest<A>(val action: A, val expires: Long)
 
 /** A new grant never revives a monitor, scan or confirmation from a previous grant. */
 internal open class RadioAccess<A>(private val label: String, private val now: () -> Long) {
+    val usage = Usage()
     class Session {
+        val monitors = java.util.concurrent.atomic.AtomicInteger()
         val ended = CountDownLatch(1)
     }
 
@@ -25,6 +28,7 @@ internal open class RadioAccess<A>(private val label: String, private val now: (
         shareDetails(false)
         session?.ended?.countDown()
         session = null
+        usage.reset()
     }
 
     @Synchronized fun shareDetails(enabled: Boolean) {

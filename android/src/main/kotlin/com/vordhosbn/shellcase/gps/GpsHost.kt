@@ -1,5 +1,6 @@
 package com.vordhosbn.shellcase.gps
 
+import com.vordhosbn.shellcase.access.Usage
 import android.Manifest
 import android.content.Context
 import android.content.Intent
@@ -18,6 +19,7 @@ internal class GpsHost(private val context: Context) {
     private val main = Handler(Looper.getMainLooper())
     private var owner: Any? = null
     private var settings: SettingsRequest? = null
+    val usage = Usage()
     private var sequence = 0
     var pendingStart: Int? = null
         private set
@@ -47,7 +49,7 @@ internal class GpsHost(private val context: Context) {
         }
     }
 
-    fun authorized(source: GpsReceiver) = receiver === source && source.session.open && precise && enabled
+    fun authorized(source: GpsReceiver) = receiver === source && usage.valid && source.session.open && precise && enabled
 
     fun status() = JSONObject().apply {
         val session = receiver?.takeIf(::authorized)?.session
@@ -107,7 +109,6 @@ internal class GpsHost(private val context: Context) {
             if (it === receiver) stop("Android Location was turned off.")
         }
         try {
-            source.start()
             this.owner = owner
             receiver = source
             main.postDelayed(health, 2000)
@@ -139,6 +140,7 @@ internal class GpsHost(private val context: Context) {
         owner = null
         val old = receiver
         receiver = null
+        usage.reset()
         old?.close()
         service?.finishSharing()
     }

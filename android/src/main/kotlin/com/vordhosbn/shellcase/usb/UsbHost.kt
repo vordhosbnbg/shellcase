@@ -113,6 +113,7 @@ internal class UsbHost(private val context: Context) {
         attached.values.firstOrNull { it.access.info.id == id }?.access?.stop()
     }
 
+    @Synchronized fun inUse() = attached.values.any { it.access.inUse }
     @Synchronized fun sharing() = attached.values.any { it.access.info.shared }
     @Synchronized fun pending() = attached.values.any { it.access.info.access == UsbInfo.Access.PENDING }
 

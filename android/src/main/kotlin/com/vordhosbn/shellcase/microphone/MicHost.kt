@@ -1,5 +1,6 @@
 package com.vordhosbn.shellcase.microphone
 
+import com.vordhosbn.shellcase.access.Usage
 import android.Manifest
 import android.content.Context
 import android.content.Intent
@@ -19,6 +20,7 @@ import java.io.IOException
 internal class MicHost(private val context: Context) {
     private val audio = context.getSystemService(AudioManager::class.java)
     private val main = Handler(Looper.getMainLooper())
+    val usage = Usage()
     private var sequence = 0
     private var pending: Pair<Int, MicOptions>? = null
     private var owner: Any? = null
@@ -43,7 +45,7 @@ internal class MicHost(private val context: Context) {
         return when (active.mode) {
             MicMode.PREVIEW -> "Preview only"
             MicMode.VISIBLE -> "${active.options.access.title} · While open"
-            MicMode.BACKGROUND -> "${active.options.access.title} · Background"
+            MicMode.BACKGROUND -> "${active.options.access.title} · On demand"
         }
     }
 
@@ -90,11 +92,12 @@ internal class MicHost(private val context: Context) {
         owner = null
         val old = session
         session = null
+        usage.reset()
         old?.feed?.close()
         service?.finishSharing()
     }
 
-    private fun available(engine: MicEngine) = session === engine && engine.meter != null &&
+    private fun available(engine: MicEngine) = session === engine && usage.valid &&
         engine.feed.active(SystemClock.elapsedRealtime()) && granted
 
     private fun status() = JSONObject().apply {
@@ -109,6 +112,7 @@ internal class MicHost(private val context: Context) {
             put("channels", engine.options.channels)
             put("profile", engine.options.profile.name.lowercase())
             put("readers", engine.feed.readerCount)
+            put("recording", engine.recording)
             if (engine.options.minutes > 0) put("remaining_ms",
                 maxOf(0L, engine.feed.deadline - SystemClock.elapsedRealtime()))
         }
@@ -136,7 +140,9 @@ internal class MicHost(private val context: Context) {
             }
             val engine = session ?: throw MicError("Start sharing in Shellcase > Access > Microphone.")
             if (!available(engine)) throw MicError("Microphone not ready. Check Shellcase > Access > Microphone.")
-            engine.feed.send(command, out) { available(engine) }
+            command.authorize(engine.mode, engine.options)
+            val use = usage.acquire { session === engine } ?: throw MicError("Microphone approval ended or in use.")
+            use.use { engine.feed.send(command, out) { available(engine) } }
         } catch (e: MicError) {
             out.write("ERR ${e.message}\n".toByteArray())
         } catch (_: IllegalArgumentException) {

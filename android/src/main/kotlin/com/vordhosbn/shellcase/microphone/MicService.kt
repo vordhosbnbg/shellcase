@@ -28,7 +28,10 @@ class MicService : Service() {
     private val main = Handler(Looper.getMainLooper())
     private val checkAccess = object : Runnable {
         override fun run() {
-            if (!canNotify(this@MicService)) micHost.release(this@MicService)
+            val active = micHost.session
+            if (!canNotify(this@MicService) || !micHost.granted) micHost.release(this@MicService)
+            else if (active != null && !active.feed.active(android.os.SystemClock.elapsedRealtime()))
+                micHost.stop("Microphone timer ended.")
             else main.postDelayed(this, 2000)
         }
     }
@@ -45,7 +48,7 @@ class MicService : Service() {
         return Notification.Builder(this, CHANNEL).apply {
             setSmallIcon(R.drawable.ic_mic)
             setContentTitle("Shellcase · Microphone sharing")
-            setContentText("${options.access.title} · ${options.timeout} · Shared with Ubuntu and agents")
+            setContentText("${options.access.title} · ${options.timeout} · On demand")
             setContentIntent(open)
             setOngoing(true)
             setOnlyAlertOnce(true)

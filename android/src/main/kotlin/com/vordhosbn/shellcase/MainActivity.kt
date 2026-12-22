@@ -70,6 +70,7 @@ class MainActivity : Activity() {
 
     override fun onPause() {
         if (screenRequests.foreground === this) screenRequests.foreground = null
+        accessHost.requests.pause()
         main.removeCallbacks(tick)
         screen.pause()
         super.onPause()
@@ -84,6 +85,8 @@ class MainActivity : Activity() {
     private fun consumeRequest() {
         if (intent?.action == "com.vordhosbn.shellcase.OPEN_SCREEN") {
             screenRequests.take(intent)?.let { openScreen(it) }
+        } else if (intent?.action == "com.vordhosbn.shellcase.REVIEW_ACCESS") {
+            accessHost.requests.review(this, intent)
         }
     }
 

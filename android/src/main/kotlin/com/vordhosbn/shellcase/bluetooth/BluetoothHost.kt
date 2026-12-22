@@ -157,6 +157,8 @@ internal class BluetoothHost(private val context: Context) {
         context.unregisterReceiver(events)
     }
 
+    @Synchronized fun inUse() = scan != null || registry.peers.any { it.active }
+
     @Synchronized fun state(): State {
         if (access && !granted(connectPermission)) disable()
         val on = access && adapter?.isEnabled == true

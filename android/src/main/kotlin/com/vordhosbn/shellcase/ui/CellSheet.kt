@@ -136,6 +136,10 @@ internal class CellSheet(activity: Activity) : Sheets(activity) {
             denied = false
             refresh(true)
         }
+        if (access.usage.window != null) {
+            note("Temporary basic access. Stop sharing to change scope or run tests.")
+            return@with
+        }
         if (state.pending != null) return@with
         if (denied) {
             item(R.drawable.ic_external, "Review permissions", "Android didn’t grant the requested permission.") {

@@ -67,7 +67,7 @@ internal class SensorSession(
         }
     }
 
-    @Synchronized fun subscribe(entries: List<SensorEntry>, hz: Int): Subscription {
+    @Synchronized fun checkAccess(entries: List<SensorEntry>) {
         if (!open) throw SensorError("Sensor sharing ended.")
         for (entry in entries) {
             if (!options.permits(entry.group)) throw SensorError(when (entry.group) {
@@ -76,6 +76,10 @@ internal class SensorSession(
                 else -> "This sensor type is not supported."
             })
         }
+    }
+
+    @Synchronized fun subscribe(entries: List<SensorEntry>, hz: Int): Subscription {
+        checkAccess(entries)
         val client = Subscription()
         try {
             for (entry in entries) client.register(entry, hz)

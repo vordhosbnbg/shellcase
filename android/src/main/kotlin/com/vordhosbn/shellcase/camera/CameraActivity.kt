@@ -170,7 +170,7 @@ private class CameraPanel(activity: CameraActivity) : Widgets(activity), Texture
     fun refresh() {
         if (!active) return
         val engine = host.session
-        if (attached !== engine) {
+        if (attached !== engine && engine?.mode != CameraMode.BACKGROUND) {
             detach()
             if (engine != null) attach(engine)
         }
@@ -227,7 +227,7 @@ private class CameraPanel(activity: CameraActivity) : Widgets(activity), Texture
                 note("Only you can see this preview. Stop the camera to choose a sharing mode.")
             } else {
                 note(if (engine.mode == CameraMode.BACKGROUND)
-                    "Sharing continues when you leave or lock the phone. Stop here or from the notification."
+                    "The camera opens for each photo, even when locked. Stop here or from the notification."
                 else "Leaving this screen stops camera sharing.")
                 val extension = if (engine.defaults.format == PhotoFormat.JPEG) "jpg" else "dng"
                 val command = "shellcase-camera capture ${engine.lens.key} > photo.$extension"
@@ -257,7 +257,7 @@ private class CameraPanel(activity: CameraActivity) : Widgets(activity), Texture
         }
         if (confirming) {
             note("Share ${lens.title} until stopped? All Ubuntu commands and connected agents can take photos even when the phone is locked. Stop here or from the notification.")
-            button("Start background sharing", R.drawable.ic_camera) {
+            button("Allow on demand", R.drawable.ic_camera) {
                 confirming = false
                 host.startBackground(choice)
                 refresh()
@@ -289,6 +289,6 @@ private class CameraPanel(activity: CameraActivity) : Widgets(activity), Texture
             host.start(activity, choice, CameraMode.VISIBLE)
             refresh()
         }
-        item(R.drawable.ic_camera, "Background", "Keep sharing until stopped", R.drawable.ic_arrow) { background() }
+        item(R.drawable.ic_camera, "On demand", "Available even when locked", R.drawable.ic_arrow) { background() }
     }
 }

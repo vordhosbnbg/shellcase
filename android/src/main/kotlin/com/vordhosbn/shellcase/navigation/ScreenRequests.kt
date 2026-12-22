@@ -45,7 +45,8 @@ internal enum class Destination(val title: String) {
 internal class ScreenTicket {
     private var token: String? = null
     private var destination: Destination? = null
-    private var expires = 0L
+    var expires = 0L
+        private set
 
     fun issue(screen: Destination, now: Long): String {
         destination = screen

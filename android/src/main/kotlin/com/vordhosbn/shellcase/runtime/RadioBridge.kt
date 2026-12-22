@@ -30,9 +30,11 @@ internal data class RadioCommand(val op: String, val interval: Int = 0, val coun
 /** One JSON reply, or a stream bound to the exact access grant that started it. */
 internal fun serveRadio(
     client: LocalSocket, label: String, access: RadioAccess<*>, allowed: Set<String>,
-    handle: (String) -> JSONObject
+    monitorsChanged: (() -> Unit)? = null, handle: (String) -> JSONObject
 ) {
     var started = false
+    var monitoring: RadioAccess.Session? = null
+    var lease: AutoCloseable? = null
     fun reply(json: JSONObject) {
         val prefix = if (started) "" else "OK\n"
         started = true
@@ -41,19 +43,31 @@ internal fun serveRadio(
     try {
         client.soTimeout = 5000
         val command = RadioCommand.parse(client.inputStream.bridgeRequest(), allowed)
+        val session = access.session
+        if (command.op == "capabilities") return reply(handle(command.op))
+        if (session != null) {
+            if (access.usage.window != null && command.op !in setOf("status", "monitor", "signal"))
+                throw RadioError("Only basic monitoring was approved.")
+            lease = access.usage.acquire { access.session === session }
+                ?: throw RadioError("Approval ended or in use.")
+        }
         if (command.op != "monitor") {
-            reply(handle(command.op))
+            val result = handle(command.op)
+            if (session !== access.session || !access.usage.valid) throw RadioError("Access changed.")
+            reply(result)
             return
         }
-        val session = access.requireSession()
+        if (session == null) throw RadioError("Enable access in Shellcase > Access > $label.")
+        monitoring = session
+        if (session.monitors.incrementAndGet() == 1) monitorsChanged?.invoke()
         val peer = arrayOf(StructPollfd().apply {
             fd = client.fileDescriptor
             events = OsConstants.POLLIN.toShort()
         })
         var sent = 0
-        while (true) {
+        while (session === access.session && access.usage.valid) {
             val sample = handle("monitor")
-            if (access.session !== session) return
+            if (access.session !== session || !access.usage.valid) return
             reply(sample)
             if (++sent == command.count) return
             // Reclaim a disconnected guest's bridge slot even with a long interval.
@@ -73,5 +87,8 @@ internal fun serveRadio(
         // The local socket is no longer usable.
     } catch (_: InterruptedException) {
         Thread.currentThread().interrupt()
+    } finally {
+        if (monitoring?.monitors?.decrementAndGet() == 0) monitorsChanged?.invoke()
+        lease?.close()
     }
 }

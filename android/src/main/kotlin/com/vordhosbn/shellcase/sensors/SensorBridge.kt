@@ -34,33 +34,37 @@ internal class SensorBridge(private val host: SensorHost) {
                 events = OsConstants.POLLIN.toShort()
             })
             val output = SensorOutput(command)
-            session.subscribe(entries, command.hz).use { sub ->
-                val start = SystemClock.elapsedRealtime()
-                val timeout = start + command.timeout * 1000L
-                val end = if (command.duration == 0) Long.MAX_VALUE else start + command.duration * 1000L
-                fun active() = host.session === session && sub.buffer.open && (!steps || host.activityGranted)
-                while (!output.complete && active() && Os.poll(peer, 0) == 0) {
-                    val now = SystemClock.elapsedRealtime()
-                    if (!started && now >= minOf(end, timeout)) throw SensorError("No sensor event before timeout.")
-                    if (now >= end) break
-                    val wait = minOf(200L, end - now, if (started) Long.MAX_VALUE else timeout - now)
-                    var event = sub.buffer.samples.poll(wait, TimeUnit.MILLISECONDS) ?: continue
-                    // Amortize socket writes at IMU rates without holding a slow sensor for a whole batch.
-                    val batch = StringBuilder()
-                    val flush = minOf(end, SystemClock.elapsedRealtime() + 15L)
-                    val limit = output.sent + 64
-                    while (true) {
-                        output.append(batch, event)
-                        if (output.complete || output.sent == limit) break
-                        val left = flush - SystemClock.elapsedRealtime()
-                        if (left <= 0) break
-                        event = sub.buffer.samples.poll(left, TimeUnit.MILLISECONDS) ?: break
+            session.checkAccess(entries)
+            val lease = host.usage.acquire { host.session === session } ?: throw SensorError("Approval ended or in use.")
+            lease.use {
+                session.subscribe(entries, command.hz).use { sub ->
+                    val start = SystemClock.elapsedRealtime()
+                    val timeout = start + command.timeout * 1000L
+                    val end = if (command.duration == 0) Long.MAX_VALUE else start + command.duration * 1000L
+                    fun active() = host.session === session && host.usage.valid && sub.buffer.open && (!steps || host.activityGranted)
+                    while (!output.complete && active() && Os.poll(peer, 0) == 0) {
+                        val now = SystemClock.elapsedRealtime()
+                        if (!started && now >= minOf(end, timeout)) throw SensorError("No sensor event before timeout.")
+                        if (now >= end) break
+                        val wait = minOf(200L, end - now, if (started) Long.MAX_VALUE else timeout - now)
+                        var event = sub.buffer.samples.poll(wait, TimeUnit.MILLISECONDS) ?: continue
+                        // Amortize socket writes at IMU rates without holding a slow sensor for a whole batch.
+                        val batch = StringBuilder()
+                        val flush = minOf(end, SystemClock.elapsedRealtime() + 15L)
+                        val limit = output.sent + 64
+                        while (true) {
+                            output.append(batch, event)
+                            if (output.complete || output.sent == limit) break
+                            val left = flush - SystemClock.elapsedRealtime()
+                            if (left <= 0) break
+                            event = sub.buffer.samples.poll(left, TimeUnit.MILLISECONDS) ?: break
+                        }
+                        if (!active()) break
+                        reply(batch.toString())
                     }
-                    if (!active()) break
-                    reply(batch.toString())
+                    if (!started) throw SensorError("Sensor sharing ended.")
+                    if (output.finish().isNotEmpty()) reply(output.finish())
                 }
-                if (!started) throw SensorError("Sensor sharing ended.")
-                if (output.finish().isNotEmpty()) reply(output.finish())
             }
         } catch (_: InterruptedException) {
             Thread.currentThread().interrupt()

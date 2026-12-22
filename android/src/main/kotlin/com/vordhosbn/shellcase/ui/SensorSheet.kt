@@ -122,7 +122,7 @@ internal class SensorSheet(activity: Activity) : Sheets(activity) {
             != PackageManager.PERMISSION_GRANTED) {
             request(Manifest.permission.POST_NOTIFICATIONS, NOTIFICATIONS)
         } else if (!SensorService.canNotify(activity)) {
-            message("Enable sensor sharing notifications to use background mode.")
+            message("Enable sensor sharing notifications to use sensors on demand.")
             settings(true)
         } else {
             confirming = true
@@ -137,7 +137,7 @@ internal class SensorSheet(activity: Activity) : Sheets(activity) {
             options = SensorOptions()
             refresh(true)
         }
-        item(R.drawable.ic_pulse, "Background", "Keep sharing until stopped", R.drawable.ic_arrow) { background() }
+        item(R.drawable.ic_pulse, "On demand", "Available even when locked", R.drawable.ic_arrow) { background() }
         section("OPTIONAL FOR THIS SESSION")
         if (host.entries.values.any { it.group == SensorGroup.STEPS }) {
             item(R.drawable.ic_phone, "Steps", "Count and detect steps",
@@ -195,7 +195,7 @@ internal class SensorSheet(activity: Activity) : Sheets(activity) {
         removeAllViews()
         val session = state.session
         if (session != null || state.starting) {
-            val mode = if (session?.background == true || state.starting) "Background" else "While open"
+            val mode = if (session?.background == true || state.starting) "On demand" else "While open"
             val extras = listOfNotNull("Steps".takeIf { session?.options?.steps == true },
                 "Vendor".takeIf { session?.options?.vendor == true })
             item(R.drawable.ic_stop, "Stop sensors", (listOf(mode) + extras).joinToString(" · ")) {
@@ -206,10 +206,10 @@ internal class SensorSheet(activity: Activity) : Sheets(activity) {
             }
             if (state.starting) return@with
         } else if (confirming) {
-            note("Ubuntu commands and agents can read sensors after you leave Shellcase or lock the phone. High rates use more battery. Stop here or from the notification.")
+            note("Ubuntu commands and agents can read sensors after you leave Shellcase or lock the phone. Sensors run only during a request or preview. Stop here or from the notification.")
             if (options.steps) note("Includes step counts and step events.")
             if (options.vendor) note("Includes experimental vendor sensors.")
-            button("Start background sharing", R.drawable.ic_pulse) {
+            button("Allow on demand", R.drawable.ic_pulse) {
                 confirming = false
                 host.startBackground(options)
                 options = SensorOptions()

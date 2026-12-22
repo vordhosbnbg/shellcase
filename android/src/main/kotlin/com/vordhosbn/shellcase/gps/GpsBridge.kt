@@ -32,17 +32,21 @@ internal class GpsBridge(private val host: GpsHost) {
             })
             val deadline = SystemClock.elapsedRealtime() + command.timeout * 1000L
             val newline = if (command.feed == Feed.NMEA) "\r\n" else "\n"
-            receiver.subscribe(command).use { subscription ->
-                var sent = 0
-                while (Os.poll(peer, 0) == 0) {
-                    if (!receiver.session.open) throw GpsError("GPS sharing ended.")
-                    if (!started && SystemClock.elapsedRealtime() >= deadline)
-                        throw GpsError("Timed out waiting for GPS data. Check sky visibility and receiver support.")
-                    val sample = subscription.samples.poll(250, TimeUnit.MILLISECONDS) ?: continue
-                    val line = sample.line()
-                    if (!host.authorized(receiver)) throw GpsError("GPS sharing ended.")
-                    reply(line, newline)
-                    if (++sent == command.count) return
+            if (!host.authorized(receiver)) throw GpsError("GPS sharing ended.")
+            val lease = host.usage.acquire { host.receiver === receiver } ?: throw GpsError("Approval ended or in use.")
+            lease.use {
+                receiver.subscribe(command).use { subscription ->
+                    var sent = 0
+                    while (Os.poll(peer, 0) == 0) {
+                        if (!receiver.session.open || !host.usage.valid) throw GpsError("GPS sharing ended.")
+                        if (!started && SystemClock.elapsedRealtime() >= deadline)
+                            throw GpsError("Timed out waiting for GPS data. Check sky visibility and receiver support.")
+                        val sample = subscription.samples.poll(250, TimeUnit.MILLISECONDS) ?: continue
+                        val line = sample.line()
+                        if (!host.authorized(receiver)) throw GpsError("GPS sharing ended.")
+                        reply(line, newline)
+                        if (++sent == command.count) return
+                    }
                 }
             }
         } catch (_: InterruptedException) {

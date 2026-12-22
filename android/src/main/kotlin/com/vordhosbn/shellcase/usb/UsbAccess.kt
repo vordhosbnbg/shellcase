@@ -19,6 +19,8 @@ internal class UsbAccess(info: UsbInfo) {
     private var request: String? = null
     private var serial: (() -> Unit)? = null
 
+    val inUse get() = serial != null
+
     fun request(): String {
         check(!info.shared && request == null)
         info = info.copy(access = UsbInfo.Access.PENDING)

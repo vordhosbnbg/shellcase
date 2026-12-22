@@ -1,5 +1,6 @@
 package com.vordhosbn.shellcase.camera
 
+import com.vordhosbn.shellcase.access.Usage
 import android.Manifest
 import android.content.Context
 import android.content.Intent
@@ -20,6 +21,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 internal class CameraHost(private val context: Context) {
     private val manager = context.getSystemService(CameraManager::class.java)
     private val main = Handler(Looper.getMainLooper())
+    val usage = Usage()
     private var sequence = 0
     private var pending: Pair<Int, PhotoSettings>? = null
     private var owner: Any? = null
@@ -37,7 +39,7 @@ internal class CameraHost(private val context: Context) {
     val summary get() = when (session?.mode) {
         CameraMode.PREVIEW -> "Preview only"
         CameraMode.VISIBLE -> "Sharing while open"
-        CameraMode.BACKGROUND -> "Sharing in background"
+        CameraMode.BACKGROUND -> "On demand"
         null -> if (starting) "Starting…" else "Sharing off"
     }
 
@@ -82,6 +84,7 @@ internal class CameraHost(private val context: Context) {
         owner = null
         val old = session
         session = null
+        usage.reset()
         old?.close()
         service?.finishSharing()
     }
@@ -118,10 +121,13 @@ internal class CameraHost(private val context: Context) {
             }
             val source = session ?: throw CameraError("Start sharing in Shellcase > Access > Camera.")
             if (!granted) throw CameraError("Camera permission required.")
+            source.lens.limits.resolve(command, source.defaults)
             if (!sending.compareAndSet(false, true)) throw CameraError("Another capture is in progress.")
+            val lease = usage.acquire { session === source }
             try {
+                if (lease == null) throw CameraError("Camera approval ended or in use.")
                 val photo = source.capture(command)
-                if (session !== source || !granted) throw CameraError("Camera sharing ended.")
+                if (session !== source || !usage.valid || !granted) throw CameraError("Camera sharing ended.")
                 started = true
                 out.writeBytes("OK\n")
                 out.writeInt(photo.size())
@@ -130,7 +136,7 @@ internal class CameraHost(private val context: Context) {
                     override fun write(data: ByteArray, off: Int, len: Int) {
                         var offset = off
                         while (offset < off + len) {
-                            if (session !== source) throw IOException("Camera sharing ended.")
+                            if (session !== source || !usage.valid) throw IOException("Camera sharing ended.")
                             val count = minOf(32768, off + len - offset)
                             out.write(data, offset, count)
                             offset += count
@@ -138,6 +144,7 @@ internal class CameraHost(private val context: Context) {
                     }
                 })
             } finally {
+                lease?.close()
                 sending.set(false)
             }
         } catch (e: RuntimeException) {

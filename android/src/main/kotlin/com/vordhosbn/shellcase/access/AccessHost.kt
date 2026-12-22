@@ -17,7 +17,8 @@ import java.util.concurrent.TimeUnit
 
 /** The dashboard and the guest read the same grants, serialized with UI and service callbacks. */
 internal class AccessHost(app: ShellcaseApp) {
-    val registry = AccessRegistry(app.controls())
+    val registry = AccessRegistry(app.controls(), app::inUse, app::limit)
+    val requests = AccessRequests(app, registry)
     private val main = Handler(Looper.getMainLooper())
 
     val socket by lazy {
@@ -25,13 +26,15 @@ internal class AccessHost(app: ShellcaseApp) {
             listenLocal("access") { client ->
                 client.soTimeout = 5000
                 val request = runCatching { client.inputStream.bridgeRequest() }.getOrNull()
-                val response = if (request != listOf("status")) "ERR Only status is supported."
+                val response = if (request == null) "ERR Invalid access request."
                 else {
-                    val task = FutureTask { registry.status(request) }
+                    val task = FutureTask {
+                        if (request == listOf("status")) registry.status(request) else requests.request(request)
+                    }
                     main.post(task)
                     try { task.get(5, TimeUnit.SECONDS) } catch (_: Exception) {
                         task.cancel(false)
-                        "ERR Access status unavailable."
+                        "ERR Access service unavailable."
                     }
                 }
                 client.outputStream.write("$response\n".toByteArray())
@@ -39,6 +42,29 @@ internal class AccessHost(app: ShellcaseApp) {
         } catch (_: IOException) { null }
     }
 }
+
+private fun ShellcaseApp.inUse(screen: Destination): Boolean = when (screen) {
+    Destination.USB -> usb.inUse()
+    Destination.BLUETOOTH -> bluetooth.inUse()
+    Destination.WIFI -> wifi.access.usage.busy || wifi.hotspot.busy
+    Destination.CELLULAR -> cellular.access.usage.busy || cellular.access.testStatus()?.state == "running"
+    Destination.NFC -> nfc.session?.open == true
+    Destination.GPS -> (gps.receiver?.session?.clientCount ?: 0) > 0
+    Destination.SENSORS -> (sensors.session?.clientCount ?: 0) > 0
+    Destination.CAMERA -> camera.session?.let { it.state != "Ready" } == true
+    Destination.MICROPHONE -> mic.session?.let { it.feed.readerCount > 0 || it.recording } == true
+    else -> false
+}
+
+private fun ShellcaseApp.limit(screen: Destination): String? = when (screen) {
+    Destination.WIFI -> wifi.access.usage
+    Destination.CELLULAR -> cellular.access.usage
+    Destination.GPS -> gps.usage
+    Destination.SENSORS -> sensors.usage
+    Destination.CAMERA -> camera.usage
+    Destination.MICROPHONE -> mic.usage
+    else -> null
+}?.window?.let { if (it.once) "once" else "timed" }
 
 private fun enabled(active: Boolean) = if (active) AccessMode.ENABLED else AccessMode.OFF
 private fun idle(starting: Boolean) = if (starting) AccessMode.STARTING else AccessMode.OFF

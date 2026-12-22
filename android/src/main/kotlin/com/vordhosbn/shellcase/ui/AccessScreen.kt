@@ -34,7 +34,7 @@ internal class AccessScreen(
     private val amber = 0xffffc46b.toInt()
     private val persistent = 0xff9bbcff.toInt()
 
-    val activeCount get() = registry.activeCount()
+    val counts get() = registry.counts()
 
     fun refresh(force: Boolean): AccessSnapshot {
         usb.refresh(force)
@@ -46,7 +46,7 @@ internal class AccessScreen(
         sensors.refresh(force)
         val now = SystemClock.elapsedRealtime()
         val previous = last
-        if (!force && previous != null && now < nextRefresh && previous.active.size == activeCount)
+        if (!force && previous != null && now < nextRefresh && previous.counts == counts)
             return previous
         nextRefresh = now + 1000
         return registry.snapshot().also { last = it }
@@ -93,6 +93,7 @@ internal class AccessScreen(
     }
 
     private fun stop(target: Destination? = null) {
+        activity.accessHost.requests.cancel()
         val failures = registry.stop(target)
         if (failures.isNotEmpty()) message("Check sharing for " + failures.joinToString { it.title })
         changed()
@@ -102,7 +103,12 @@ internal class AccessScreen(
         val active = snapshot.active
         add(row()).apply {
             add(label("Access", 26, ink, true), weight = 1f).isAccessibilityHeading = true
-            add(label("${active.size} active", 14, if (active.isEmpty()) muted else green, true))
+            val color = when {
+                snapshot.counts.inUse > 0 -> green
+                active.isNotEmpty() -> persistent
+                else -> muted
+            }
+            add(label(snapshot.counts.summary, 14, color, true))
         }
         if (active.isNotEmpty()) add(column(), 14).apply {
             background = shape(panel, 16, stroke)
@@ -110,10 +116,10 @@ internal class AccessScreen(
             for (entry in active) {
                 add(row()).apply {
                     minimumHeight = dp(58)
-                    add(icon(entry.glyph, 21, green))
+                    add(icon(entry.glyph, 21, if (entry.inUse) green else persistent))
                     add(column(), weight = 1f, start = 12).apply {
                         add(label(entry.screen.title, 16, ink, true))
-                        add(label(entry.description, 13, muted), 3)
+                        add(label(entry.statusText, 13, muted), 3)
                     }
                     add(iconButton(R.drawable.ic_stop, "Stop sharing ${entry.screen.title}") {
                         stop(entry.screen)
@@ -148,7 +154,8 @@ internal class AccessScreen(
     private fun LinearLayout.feature(entry: AccessEntry) {
         val screen = entry.screen
         val color = when {
-            entry.active -> green
+            entry.inUse -> green
+            entry.active -> persistent
             entry.needsAttention -> amber
             entry.mode == AccessMode.PERSISTENT -> persistent
             else -> muted
@@ -159,19 +166,18 @@ internal class AccessScreen(
             add(icon(entry.glyph, 23))
             add(column(), weight = 1f, start = 16).apply {
                 add(label(screen.title, 17))
-                add(label(entry.description, 13, color), 3)
+                add(label(entry.statusText, 13, color), 3)
             }
             when {
                 entry.mode == AccessMode.PERSISTENT -> add(icon(R.drawable.ic_key, 16, color))
                 entry.needsAttention -> add(icon(R.drawable.ic_alert, 17, amber))
                 else -> add(android.view.View(activity), width = dp(8)).apply {
                     layoutParams.height = dp(8)
-                    background = if (entry.active) shape(green, 8) else shape(panel, 8, muted)
+                    background = if (entry.active) shape(color, 8) else shape(panel, 8, muted)
                 }
             }
             add(icon(R.drawable.ic_arrow, 18, muted), start = 12)
-            val state = if (entry.active) "Active, " else ""
-            control("${screen.title}, $state${entry.description}", entry.details.available || entry.active) {
+            control("${screen.title}, ${entry.statusText}", entry.details.available || entry.active) {
                 open(screen)
             }
         }

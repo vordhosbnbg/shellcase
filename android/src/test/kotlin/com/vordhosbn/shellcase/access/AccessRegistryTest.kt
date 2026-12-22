@@ -36,7 +36,7 @@ class AccessRegistryTest {
         val registry = AccessRegistry(listOf(files, camera.control(), gps.control(), mic.control()))
         val state = registry.snapshot()
         assertEquals(listOf(Destination.MICROPHONE), state.active.map { it.screen })
-        assertEquals(1, registry.activeCount())
+        assertEquals(1, registry.counts().total)
         assertTrue(state.entries.single { it.screen == Destination.GPS }.needsAttention)
         val reply = registry.status(listOf("status"))
         assertTrue(reply.startsWith("OK\n"))
@@ -50,10 +50,28 @@ class AccessRegistryTest {
         assertFalse(entries.getJSONObject("camera").getBoolean("active"))
         assertEquals("levels", entries.getJSONObject("microphone").getString("scope"))
         registry.stop()
-        assertEquals(0, registry.activeCount())
+        assertEquals(0, registry.counts().total)
         assertEquals(0, camera.stops)
         assertEquals(0, gps.stops)
         assertEquals(1, mic.stops)
+    }
+
+    @Test fun readyAndInUseAreDisjointAndCountBothKindsOfSharing() {
+        val ready = Grant(Destination.GPS, AccessMode.BACKGROUND)
+        val active = Grant(Destination.CELLULAR, AccessMode.ENABLED)
+        val registry = AccessRegistry(listOf(ready.control(), active.control()),
+            { it == Destination.CELLULAR }, { if (it == Destination.GPS) "once" else null })
+        assertEquals(AccessCounts(2, 1), registry.counts())
+        val result = registry.snapshot().json()
+        assertEquals(1, result.getInt("ready_count"))
+        assertEquals(1, result.getInt("in_use_count"))
+        assertEquals(2, result.getInt("active_count"))
+        val entries = result.getJSONObject("features")
+        assertEquals("ready", entries.getJSONObject("gps").getString("state"))
+        assertEquals("once", entries.getJSONObject("gps").getString("limit"))
+        assertEquals("in_use", entries.getJSONObject("cellular").getString("state"))
+        registry.stop()
+        assertEquals(AccessCounts(0, 0), registry.counts())
     }
 
     @Test fun statusIsReadOnlyEvenWithUnexpectedInputs() {
@@ -63,7 +81,7 @@ class AccessRegistryTest {
             assertTrue(registry.status(request.split(' ')).startsWith("ERR "))
         }
         assertEquals(0, wifi.stops)
-        assertEquals(1, registry.activeCount())
+        assertEquals(1, registry.counts().total)
     }
 
     @Test fun individualStopDoesNotAffectOtherSessionsAndBulkStopCancelsPendingStarts() {
@@ -72,14 +90,14 @@ class AccessRegistryTest {
         val nfc = Grant(Destination.NFC, AccessMode.VISIBLE)
         val camera = Grant(Destination.CAMERA, AccessMode.STARTING)
         val registry = AccessRegistry(listOf(wifi, cellular, nfc, camera).map { it.control() })
-        assertEquals(3, registry.activeCount())
+        assertEquals(3, registry.counts().total)
         assertTrue(registry.stop(Destination.WIFI).isEmpty())
-        assertEquals(2, registry.activeCount())
+        assertEquals(2, registry.counts().total)
         assertEquals(0, cellular.stops)
         assertEquals(0, camera.stops)
         registry.stop()
         registry.stop()
-        assertEquals(0, registry.activeCount())
+        assertEquals(0, registry.counts().total)
         assertEquals(1, camera.stops)
         assertEquals(1, nfc.stops)
         assertEquals(1, wifi.stops)
@@ -92,9 +110,9 @@ class AccessRegistryTest {
         val wifi = Grant(Destination.WIFI, AccessMode.ENABLED)
         val registry = AccessRegistry(listOf(usb, wifi.control()))
         assertFalse(registry.snapshot().entries.first().details.available)
-        assertEquals(2, registry.activeCount())
+        assertEquals(2, registry.counts().total)
         assertEquals(listOf(Destination.USB), registry.stop())
         assertEquals(1, wifi.stops)
-        assertEquals(1, registry.activeCount())
+        assertEquals(1, registry.counts().total)
     }
 }

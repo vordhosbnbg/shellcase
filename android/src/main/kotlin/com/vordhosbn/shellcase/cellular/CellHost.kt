@@ -41,7 +41,7 @@ internal class CellHost(private val context: Context) {
     val access = CellAccess(SystemClock::elapsedRealtime)
     val socket by lazy {
         try {
-            listenLocal("cell") { serveRadio(it, "Cellular", access, commands, ::handle) }
+            listenLocal("cell") { serveRadio(it, "Cellular", access, commands, ::monitorsChanged, ::handle) }
         } catch (_: IOException) { null }
     }
 
@@ -98,7 +98,13 @@ internal class CellHost(private val context: Context) {
     fun enable() {
         if (!supported) return
         access.enable()
-        runCatching { observe(activeId) }
+    }
+
+    private fun monitorsChanged() {
+        context.mainExecutor.execute {
+            if ((access.session?.monitors?.get() ?: 0) > 0) runCatching { observe(activeId) }
+            else stopObserving()
+        }
     }
 
     fun disable() {
@@ -159,9 +165,7 @@ internal class CellHost(private val context: Context) {
         val id = activeId
         val manager = manager(id)
         val state = registration
-        if (state?.first != id) context.mainExecutor.execute {
-            if (session === access.session) runCatching { observe(id) }
-        }
+        if (session.monitors.get() > 0 && state?.first != id) monitorsChanged()
         result.put("timestamp_ms", System.currentTimeMillis()).put("network", connection(manager))
             .put("service", state?.takeIf { it.first == id }?.second)
             .put("signal", manager.signalStrength?.report()).put("details", canReadCells)

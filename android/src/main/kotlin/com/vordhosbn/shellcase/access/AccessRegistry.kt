@@ -5,7 +5,7 @@ import org.json.JSONObject
 
 internal enum class AccessMode(val label: String, val active: Boolean = false) {
     OFF("Sharing off"), STARTING("Starting…"), PREVIEW("Local preview"),
-    ENABLED("Access on", true), VISIBLE("While open", true), BACKGROUND("Background", true),
+    ENABLED("Access on", true), VISIBLE("While open", true), BACKGROUND("On demand", true),
     PERSISTENT("Allowed · Android settings")
 }
 
@@ -26,7 +26,19 @@ internal data class AccessDetails(
     val rawUsbIssued: Boolean = false
 )
 
-internal data class AccessEntry(val screen: Destination, val mode: AccessMode, val details: AccessDetails) {
+internal data class AccessEntry(
+    val screen: Destination, val mode: AccessMode, val details: AccessDetails,
+    val inUse: Boolean = false, val limit: String? = null
+) {
+    val state get() = when {
+        !active -> mode.name.lowercase()
+        inUse -> "in_use"
+        else -> "ready"
+    }
+    val statusText get() = if (!active) description else listOfNotNull(
+        if (inUse) "In use" else "Ready", description,
+        when (limit) { "once" -> "Once"; "timed" -> "15 min"; else -> null }
+    ).joinToString(" · ")
     val active get() = mode.active
     val needsAttention get() = !details.available || details.permission == Permission.REQUIRED ||
         details.confirmation || details.rawUsbIssued
@@ -44,15 +56,29 @@ internal data class AccessEntry(val screen: Destination, val mode: AccessMode, v
         put("permission", details.permission.name.lowercase())
         put("mode", mode.name.lowercase())
         put("active", active)
+        put("state", state)
+        put("limit", limit)
         put("scope", details.scope)
         put("confirmation_pending", details.confirmation)
         if (screen == Destination.USB) put("raw_handle_issued", details.rawUsbIssued)
     }
 }
 
+internal data class AccessCounts(val total: Int, val inUse: Int) {
+    val ready get() = total - inUse
+    val summary get() = when {
+        total == 0 -> "Sharing off"
+        ready == 0 -> "$inUse in use"
+        inUse == 0 -> "$ready ready"
+        else -> "$ready ready · $inUse in use"
+    }
+}
+
 internal data class AccessSnapshot(val entries: List<AccessEntry>) {
     val active = entries.filter { it.active }
+    val counts = AccessCounts(active.size, active.count { it.inUse })
     fun json() = JSONObject().put("active_count", active.size)
+        .put("in_use_count", counts.inUse).put("ready_count", counts.ready)
         .put("features", JSONObject().apply { entries.forEach { put(it.screen.key, it.json()) } })
 }
 
@@ -64,15 +90,24 @@ internal class AccessControl(
     val stop: (() -> Unit)? = null
 )
 
-internal class AccessRegistry(private val controls: List<AccessControl>) {
+internal class AccessRegistry(
+    private val controls: List<AccessControl>,
+    private val inUse: (Destination) -> Boolean = { false },
+    private val limit: (Destination) -> String? = { null }
+) {
     init { require(controls.map { it.screen }.distinct().size == controls.size) }
 
     // Other tabs only need in-memory grants. Avoid polling devices and Android permissions there.
-    fun activeCount() = controls.count { it.stop != null && it.mode().active }
+    fun mode(target: Destination) = controls.first { it.screen == target }.mode()
+    fun counts(): AccessCounts {
+        val active = controls.filter { it.stop != null && it.mode().active }
+        return AccessCounts(active.size, active.count { inUse(it.screen) })
+    }
 
     fun snapshot() = AccessSnapshot(controls.map { control ->
         val details = try { control.details() } catch (_: RuntimeException) { AccessDetails(available = false) }
-        AccessEntry(control.screen, control.mode(), details)
+        val mode = control.mode()
+        AccessEntry(control.screen, mode, details, mode.active && inUse(control.screen), limit(control.screen))
     })
 
     fun status(request: List<String>): String {

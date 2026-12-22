@@ -24,7 +24,7 @@ Shellcase uses [Cortex](https://github.com/ssfuisu/cortex) to run a [T3 Code](ht
 <p align="center">
   <a href="docs/screenshots/host.png"><img src="docs/screenshots/host.png" width="24%" alt="Host shows T3 running with Codex, Claude Code and Antigravity installed"></a>
   <a href="docs/screenshots/connect.png"><img src="docs/screenshots/connect.png" width="24%" alt="Connect shows pairing options for this device, VPN and Wi-Fi, with T3 Connect online"></a>
-  <a href="docs/screenshots/access.png"><img src="docs/screenshots/access.png" width="24%" alt="Access shows active Wi-Fi and cellular sharing with individual and combined stop controls"></a>
+  <a href="docs/screenshots/access.png"><img src="docs/screenshots/access.png" width="24%" alt="Access shows Wi-Fi ready and cellular in use, with individual and combined stop controls"></a>
   <a href="docs/screenshots/tools.png"><img src="docs/screenshots/tools.png" width="24%" alt="Tools shows the Bash command lab, diagnostics, agent notes and installed versions"></a>
 </p>
 
@@ -43,7 +43,7 @@ Run `pwd && uname -m` in **Tools → Run command** to check your workspace and C
 
 Open [**Access**](docs/android-host.md#optional-access) to review or stop sharing. Choose from shared files, [USB devices](docs/android-host.md#usb-devices), [Bluetooth](docs/android-host.md#bluetooth), [Wi-Fi](docs/android-host.md#wi-fi), [cellular diagnostics](docs/android-host.md#cellular), [NFC tags](docs/android-host.md#nfc), [GPS](docs/android-host.md#gps), [sensors](docs/android-host.md#sensors), [cameras](docs/android-host.md#camera) and [microphones](docs/android-host.md#microphone).
 
-Agents can check `shellcase-access status` and [request a screen](docs/android-host.md#screen-requests) with `shellcase-open`. You control sharing on the phone.
+Choose **On demand** to let agents start a microphone, GPS, sensor or camera request even when locked. The Access tab distinguishes **Ready** from **In use**. Agents can check `shellcase-access status`, ask for phone approval with `shellcase-access request microphone`, or [request a screen](docs/android-host.md#screen-requests) with `shellcase-open`.
 
 ## Build from source
 

@@ -134,6 +134,10 @@ internal class WifiSheet(activity: Activity) : Sheets(activity) {
             host.disable()
             refresh(true)
         }
+        if (host.access.usage.window != null) {
+            note("Temporary basic access. Stop sharing to change scope or manage networks.")
+            return
+        }
         if (state.request != null) return
         if (state.details) {
             item(R.drawable.ic_stop, "Hide network details", "Block names, access point addresses and scans") {

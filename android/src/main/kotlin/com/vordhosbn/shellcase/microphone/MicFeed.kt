@@ -11,7 +11,20 @@ internal class MicFeed(val options: MicOptions, val mode: MicMode, now: Long) {
     @Volatile var closed = false
         private set
     private val readers = mutableSetOf<Reader>()
-    val readerCount get() = synchronized(this) { readers.size }
+    private val lock = Object()
+    val readerCount get() = synchronized(lock) { readers.size }
+    // A new group of readers must never receive bytes buffered for the previous group.
+    @Volatile private var generation = 0L
+    fun demanded(epoch: Long, now: Long) = active(now) && generation == epoch
+
+    fun awaitDemand(clock: () -> Long): Long? = synchronized(lock) {
+        while (!closed && mode != MicMode.PREVIEW && readers.isEmpty()) {
+            val left = deadline - clock()
+            if (left <= 0) return null
+            lock.wait(if (deadline == Long.MAX_VALUE) 0 else left)
+        }
+        generation.takeIf { active(clock()) }
+    }
     fun active(now: Long) = !closed && now < deadline
 
     private class Reader(val command: MicCommand) {
@@ -38,26 +51,28 @@ internal class MicFeed(val options: MicOptions, val mode: MicMode, now: Long) {
         }
     }
 
-    @Synchronized fun publish(pcm: ByteArray, levels: Levels) {
-        if (closed || mode == MicMode.PREVIEW) return
+    fun publish(pcm: ByteArray, levels: Levels, epoch: Long = generation) = synchronized(lock) {
+        if (epoch != generation || closed || mode == MicMode.PREVIEW) return
         require(pcm.size == options.blockBytes)
         readers.forEach { it.publish(pcm, levels) }
     }
 
-    @Synchronized fun close() {
+    fun close() = synchronized(lock) {
         closed = true
         readers.forEach { it.queue.clear() }
         readers.clear()
+        lock.notifyAll()
     }
 
     // Success ends with an explicit zero frame. Revocation, stalls and disconnects produce a short read.
     fun send(command: MicCommand, out: DataOutputStream, allowed: () -> Boolean) {
         command.authorize(mode, options)
         val reader = Reader(command)
-        synchronized(this) {
+        synchronized(lock) {
             if (closed || !allowed()) throw MicError("Microphone sharing ended.")
             if (readers.size >= 4) throw MicError("Too many microphone readers.")
             readers.add(reader)
+            lock.notifyAll()
         }
         try {
             fun checkAccess() {
@@ -80,7 +95,9 @@ internal class MicFeed(val options: MicOptions, val mode: MicMode, now: Long) {
             checkAccess()
             out.writeInt(0)
         } finally {
-            synchronized(this) { readers.remove(reader) }
+            synchronized(lock) {
+                if (readers.remove(reader) && readers.isEmpty()) generation++
+            }
         }
     }
 }

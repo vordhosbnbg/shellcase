@@ -19,7 +19,8 @@ class GpsTest {
     }
 
     @Test fun onlyNewFixesReachEachSubscriberAtItsRequestedInterval() {
-        val session = GpsSession(GpsMode.VISIBLE, 1000)
+        val session = GpsSession(GpsMode.VISIBLE)
+        session.subscribe(Feed.SATELLITES, 1000, 1)
         session.fix(sample(999))
         assertNull(session.lastFixMs)
         session.fix(sample(1200))
@@ -35,7 +36,7 @@ class GpsTest {
 
     @Test fun closingEitherModeClearsQueuesAndRevokesCallbacks() {
         for (mode in GpsMode.entries) {
-            val session = GpsSession(mode, 0)
+            val session = GpsSession(mode)
             var released = 0
             val raw = session.subscribe(Feed.RAW, 0, 1) { { released++ } }
             val sky = session.subscribe(Feed.SATELLITES, 0, 1)
@@ -62,8 +63,34 @@ class GpsTest {
         }
     }
 
+    @Test fun firstReaderStartsAndLastReaderStopsEvenOnFailure() {
+        var running = 0
+        val session = GpsSession(GpsMode.BACKGROUND, { running++ }, { running-- })
+        assertEquals(0, running)
+        assertThrows(GpsError::class.java) {
+            session.subscribe(Feed.NMEA, 10, 1) { throw GpsError("Unavailable") }
+        }
+        assertEquals(0, running)
+        val a = session.subscribe(Feed.FIX, 30, 1)
+        val b = session.subscribe(Feed.SATELLITES, 40, 1)
+        assertEquals(1, running)
+        session.fix(sample(120))
+        assertEquals(90, session.firstFixMs)
+        a.close()
+        assertEquals(1, running)
+        b.close()
+        session.fix(sample(150))
+        assertNull(session.firstFixMs)
+        assertEquals(0, running)
+        session.subscribe(Feed.FIX, 500, 1)
+        session.fix(sample(510))
+        assertEquals(10, session.firstFixMs)
+        session.close()
+        assertEquals(0, running)
+    }
+
     @Test fun clientsAreIndependentAndRegistrationCanFail() {
-        val session = GpsSession(GpsMode.BACKGROUND, 0)
+        val session = GpsSession(GpsMode.BACKGROUND)
         val first = session.subscribe(Feed.NMEA, 0, 1)
         val second = session.subscribe(Feed.NMEA, 0, 1)
         assertThrows(GpsError::class.java) {

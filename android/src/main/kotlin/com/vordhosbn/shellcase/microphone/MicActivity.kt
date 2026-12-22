@@ -176,7 +176,12 @@ private class MicPanel(activity: MicActivity) : Widgets(activity) {
             render(state)
         }
         val reading = engine?.meter
-        val title = if (engine != null && reading == null) "Starting…" else host.summary
+        val title = when {
+            engine == null || engine.mode == MicMode.PREVIEW -> host.summary
+            reading != null -> "In use · " + engine.options.access.title
+            engine.feed.readerCount > 0 -> "Starting…"
+            else -> "Ready · " + engine.options.access.title
+        }
         if (summary.text != title) summary.text = title
         val seconds = if (engine == null) 0 else (SystemClock.elapsedRealtime() - engine.started) / 1000
         meter.update(reading, seconds)
@@ -200,10 +205,10 @@ private class MicPanel(activity: MicActivity) : Widgets(activity) {
                 .putExtra(Settings.EXTRA_APP_PACKAGE, activity.packageName))
         } else {
             val access = if (choice.access == MicAccess.AUDIO) "record and stream sound" else "read sound levels only"
-            AlertDialog.Builder(activity).setTitle("Share in the background?")
-                .setMessage("All Ubuntu commands and connected agents can $access, even when the phone is locked.\n\n${choice.timeout} · Stop here or from the notification.")
+            AlertDialog.Builder(activity).setTitle("Allow on-demand access?")
+                .setMessage("All Ubuntu commands and connected agents can $access, even when the phone is locked. The mic runs only during a request.\n\n${choice.timeout} · Stop here or from the notification.")
                 .setNegativeButton("Cancel", null)
-                .setPositiveButton("Start background sharing") { _, _ ->
+                .setPositiveButton("Allow on demand") { _, _ ->
                     host.startBackground(choice)
                     refresh()
                 }.show()
@@ -226,7 +231,7 @@ private class MicPanel(activity: MicActivity) : Widgets(activity) {
                 note("Only you can see this preview. Stop the microphone to choose a sharing mode.")
             } else {
                 note(if (engine.mode == MicMode.BACKGROUND)
-                    "Sharing continues when you leave or lock the phone. Stop here or from the notification."
+                    "The mic runs only during a request, even when locked. Stop here or from the notification."
                 else "Leaving this screen stops sharing.")
                 val command = if (settings.access == MicAccess.LEVELS) "shellcase-mic levels --json"
                     else "shellcase-mic record --duration 10 > clip.wav"
@@ -289,6 +294,6 @@ private class MicPanel(activity: MicActivity) : Widgets(activity) {
             host.start(activity, choice, MicMode.VISIBLE)
             refresh()
         }
-        item(R.drawable.ic_mic, "Background", "Continue when locked", R.drawable.ic_arrow) { background() }
+        item(R.drawable.ic_mic, "On demand", "Available even when locked", R.drawable.ic_arrow) { background() }
     }
 }

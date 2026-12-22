@@ -36,7 +36,10 @@ internal data class GpsCommand(
 /** Format potentially large reports on the guest worker, outside Android's callbacks. */
 internal class Sample(val elapsedMs: Long, val line: () -> String)
 
-internal class GpsSession(val mode: GpsMode, val startedMs: Long) : AutoCloseable {
+internal class GpsSession(
+    val mode: GpsMode, private val start: () -> Unit = {}, private val stop: () -> Unit = {}
+) : AutoCloseable {
+    private var startedMs = 0L
     @Volatile var open = true
         private set
     @Volatile var lastFixMs: Long? = null
@@ -74,9 +77,17 @@ internal class GpsSession(val mode: GpsMode, val startedMs: Long) : AutoCloseabl
     ): Subscription {
         if (!open) throw GpsError("GPS sharing ended.")
         val client = Subscription(feed, since, interval * 1000L)
-        client.release = register(client)
-        clients.add(client)
-        return client
+        try {
+            if (clients.isEmpty()) {
+                startedMs = since
+                start()
+            }
+            client.release = register(client)
+            clients.add(client)
+            return client
+        } finally {
+            if (clients.isEmpty()) stop()
+        }
     }
 
     @Synchronized private fun unsubscribe(client: Subscription) {
@@ -84,6 +95,12 @@ internal class GpsSession(val mode: GpsMode, val startedMs: Long) : AutoCloseabl
         client.samples.clear()
         client.release?.let { runCatching(it) }
         client.release = null
+        if (clients.isEmpty()) {
+            stop()
+            lastFixMs = null
+            firstFixMs = null
+            satellites = null
+        }
     }
 
     @Synchronized fun offer(client: Subscription, sample: Sample) {
@@ -91,14 +108,14 @@ internal class GpsSession(val mode: GpsMode, val startedMs: Long) : AutoCloseabl
     }
 
     @Synchronized fun fix(sample: Sample) {
-        if (!open || sample.elapsedMs < startedMs || sample.elapsedMs <= (lastFixMs ?: -1L)) return
+        if (!open || clients.isEmpty() || sample.elapsedMs < startedMs || sample.elapsedMs <= (lastFixMs ?: -1L)) return
         if (lastFixMs == null) firstFixMs = (sample.elapsedMs - startedMs).toInt()
         lastFixMs = sample.elapsedMs
         clients.forEach { if (it.feed == Feed.FIX) it.offer(sample) }
     }
 
     @Synchronized fun sky(total: Int, used: Int, sample: Sample) {
-        if (!open || sample.elapsedMs < startedMs) return
+        if (!open || clients.isEmpty() || sample.elapsedMs < startedMs) return
         satellites = total to used
         clients.forEach { if (it.feed == Feed.SATELLITES) it.offer(sample) }
     }
@@ -106,9 +123,6 @@ internal class GpsSession(val mode: GpsMode, val startedMs: Long) : AutoCloseabl
     @Synchronized override fun close() {
         open = false
         clients.toList().forEach { unsubscribe(it) }
-        lastFixMs = null
-        firstFixMs = null
-        satellites = null
     }
 }
 

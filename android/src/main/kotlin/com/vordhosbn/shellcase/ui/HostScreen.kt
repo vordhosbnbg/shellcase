@@ -14,6 +14,7 @@ import com.vordhosbn.shellcase.HostSessions
 import com.vordhosbn.shellcase.Job
 import com.vordhosbn.shellcase.R
 import com.vordhosbn.shellcase.Session
+import com.vordhosbn.shellcase.access.AccessCounts
 import com.vordhosbn.shellcase.access.AccessSnapshot
 import com.vordhosbn.shellcase.navigation.Destination
 import com.vordhosbn.shellcase.server.DirectRoute
@@ -56,7 +57,7 @@ internal class HostScreen(
         val page: Destination, val status: String?, val running: Boolean, val online: Boolean,
         val task: Session?, val busy: Boolean, val filesAllowed: Boolean,
         val sharing: DirectSharing.State?, val connect: ConnectCard.Model?,
-        val ubuntu: UbuntuMonitor.State?, val access: AccessSnapshot?, val activeCount: Int
+        val ubuntu: UbuntuMonitor.State?, val access: AccessSnapshot?, val counts: AccessCounts
     )
 
     val root = column()
@@ -126,10 +127,10 @@ internal class HostScreen(
         val state = State(page, sessions.server?.status, sessions.running, sessions.server?.online == true,
             sessions.task, sessions.busy, AndroidAccess.sharedFilesAllowed, sessions.sharing?.state, card,
             if (showingUbuntu) ubuntu.monitor.state else null,
-            dashboard, dashboard?.active?.size ?: access.activeCount)
+            dashboard, dashboard?.counts ?: access.counts)
         if (force || state != lastState) {
-            if (state.page != lastState?.page || state.activeCount != lastState?.activeCount)
-                renderNavigation(state.activeCount)
+            if (state.page != lastState?.page || state.counts != lastState?.counts)
+                renderNavigation(state.counts)
             lastState = state
             render(state)
         }
@@ -152,7 +153,7 @@ internal class HostScreen(
 
     private fun start(job: Job) = launch(job, "")
 
-    private fun renderNavigation(activeCount: Int) {
+    private fun renderNavigation(counts: AccessCounts) {
         header.visibility = if (showingUbuntu) View.GONE else View.VISIBLE
         ubuntu.header.visibility = if (showingUbuntu) View.VISIBLE else View.GONE
         val selected = if (showingUbuntu) Destination.HOST else page
@@ -161,18 +162,21 @@ internal class HostScreen(
             Destination.ACCESS to R.drawable.ic_lock, Destination.TOOLS to R.drawable.ic_terminal
         ).forEach { (target, glyph) ->
             val color = if (target == selected) accent else muted
-            val badge = target == Destination.ACCESS && activeCount > 0
+            val badge = target == Destination.ACCESS && counts.total > 0
             tabs.add(column(), weight = 1f).apply {
                 gravity = Gravity.CENTER
                 setPadding(0, dp(12), 0, dp(10))
                 add(FrameLayout(activity), width = dp(42)).apply {
                     addView(icon(glyph, 24, color), FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
-                    if (badge) addView(View(activity).apply { background = activity.getDrawable(R.drawable.ic_online) },
+                    if (badge) addView(View(activity).apply {
+                        background = if (counts.inUse > 0) activity.getDrawable(R.drawable.ic_online)
+                        else InsetDrawable(shape(0xff9bbcff.toInt(), 8), dp(6))
+                    },
                         FrameLayout.LayoutParams(dp(20), dp(20), Gravity.TOP or Gravity.END))
                 }
                 add(label(target.title, 12, color), 5).gravity = Gravity.CENTER
                 isSelected = target == selected
-                control(if (badge) "Access, $activeCount active" else target.title) { navigate(target) }
+                control(if (badge) "Access, ${counts.summary}" else target.title) { navigate(target) }
             }
         }
     }

@@ -14,12 +14,12 @@ import android.os.Looper
 import android.os.SystemClock
 import androidx.core.location.LocationManagerCompat
 
-/** One GPS request per sharing session. Open the higher-volume feeds only while subscribed. */
+/** Share one GPS request among live subscribers. Open the higher-volume feeds only while subscribed. */
 @SuppressLint("MissingPermission") // GpsHost checks precise access before starting and before delivery.
 internal class GpsReceiver(
     private val manager: LocationManager, mode: GpsMode, private val disabled: (GpsReceiver) -> Unit
 ) : AutoCloseable {
-    val session = GpsSession(mode, SystemClock.elapsedRealtime())
+    val session = GpsSession(mode, ::start, ::stop)
     private val handler = Handler(Looper.getMainLooper())
     private var skyAvailable = false
     private val listener = object : LocationListener {
@@ -39,7 +39,7 @@ internal class GpsReceiver(
         }
     }
 
-    fun start() {
+    private fun start() {
         manager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000L, 0f, listener, handler.looper)
         skyAvailable = manager.registerGnssStatusCallback(sky, handler)
     }
@@ -82,9 +82,11 @@ internal class GpsReceiver(
         }
     }
 
-    override fun close() {
-        session.close()
+    override fun close() = session.close()
+
+    private fun stop() {
         runCatching { manager.removeUpdates(listener) }
         if (skyAvailable) runCatching { manager.unregisterGnssStatusCallback(sky) }
+        skyAvailable = false
     }
 }

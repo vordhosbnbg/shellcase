@@ -31,6 +31,8 @@ internal class MicEngine(
     val options = feed.options
     val mode = feed.mode
     val started = SystemClock.elapsedRealtime()
+    @Volatile var recording = false
+        private set
     @Volatile var meter: Meter? = null
         private set
     data class Meter(val levels: Levels, val wave: FloatArray)
@@ -38,7 +40,10 @@ internal class MicEngine(
     fun start() = thread(name = "Shellcase-mic", isDaemon = true) {
         var problem: String? = null
         try {
-            capture()
+            while (true) {
+                val epoch = feed.awaitDemand(SystemClock::elapsedRealtime) ?: break
+                capture(epoch)
+            }
         } catch (e: RuntimeException) {
             problem = (e as? MicError)?.message ?: "Microphone unavailable. Check access, input and format."
         } finally {
@@ -50,7 +55,7 @@ internal class MicEngine(
     // Only the capture thread owns AudioRecord. Nonblocking reads keep stop and expiry responsive
     // even if an input stalls or is unplugged.
     @SuppressLint("MissingPermission") // MicHost checks RECORD_AUDIO before starting the session.
-    private fun capture() {
+    private fun capture(epoch: Long) {
         val mask = if (options.channels == 1) AudioFormat.CHANNEL_IN_MONO else AudioFormat.CHANNEL_IN_STEREO
         val encoding = AudioFormat.ENCODING_PCM_16BIT
         val min = AudioRecord.getMinBufferSize(options.rate, mask, encoding)
@@ -69,17 +74,18 @@ internal class MicEngine(
         }.build()
         try {
             if (!recorder.setPreferredDevice(device)) throw MicError("Cannot select this microphone.")
-            if (feed.closed) return
+            if (!feed.demanded(epoch, SystemClock.elapsedRealtime())) return
             recorder.startRecording()
             if (recorder.recordingState != AudioRecord.RECORDSTATE_RECORDING ||
                 recorder.sampleRate != options.rate || recorder.channelCount != options.channels)
                 throw MicError("Unable to start recording at this format.")
+            recording = true
             var last = SystemClock.elapsedRealtime()
-            while (feed.active(SystemClock.elapsedRealtime())) {
+            while (feed.demanded(epoch, SystemClock.elapsedRealtime())) {
                 val pcm = ByteArray(options.blockBytes)
                 var offset = 0
                 while (offset < pcm.size) {
-                    if (!feed.active(SystemClock.elapsedRealtime())) return
+                    if (!feed.demanded(epoch, SystemClock.elapsedRealtime())) return
                     val count = recorder.read(pcm, offset, pcm.size - offset, AudioRecord.READ_NON_BLOCKING)
                     if (count < 0 || SystemClock.elapsedRealtime() - last > 3000)
                         throw MicError("Audio input interrupted.")
@@ -87,17 +93,19 @@ internal class MicEngine(
                     if (offset < pcm.size) SystemClock.sleep(20)
                 }
                 last = SystemClock.elapsedRealtime()
-                if (!feed.active(last)) return
+                if (!feed.demanded(epoch, last)) return
                 if (recorder.routedDevice?.id != device.id)
                     throw MicError("Android routed audio to a different input. Select another microphone.")
                 if (audio.isMicrophoneMute || recorder.activeRecordingConfiguration?.isClientSilenced == true)
                     throw MicError("Android muted this microphone. Check microphone access and other apps.")
                 val levels = Levels.measure(pcm)
                 meter = Meter(levels, waveform(pcm))
-                feed.publish(pcm, levels)
+                feed.publish(pcm, levels, epoch)
             }
         } finally {
             recorder.release()
+            recording = false
+            meter = null
         }
     }
 

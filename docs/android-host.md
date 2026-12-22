@@ -84,7 +84,7 @@ Shellcase lists private IPv4 addresses Android reports for Wi-Fi and VPN, includ
 
 ### Optional access
 
-Use **Access** to see what the Ubuntu environment and every connected agent can use. The green dot on the tab marks active temporary sharing. The count is per feature, even if several USB devices are shared. Gray means off. Amber flags a missing permission, an unavailable feature or a request that needs attention. A blue key marks persistent shared storage access.
+Use **Access** to see what the Ubuntu environment and every connected agent can use. A blue dot means **Ready**. A grant is available and the feature is idle. Green means **In use**. At least one operation, preview or reader is active. The count is per feature, even if several USB devices are shared. Gray means off. Amber flags a missing permission, an unavailable feature or a request that needs attention. A blue key marks persistent shared storage access.
 
 Tap a feature to review its settings and enable it. Tap the stop icon beside an active feature to end that grant. With multiple features active, **Stop all sharing** ends them together. This includes Shellcase’s local hotspot if one is running. It leaves the T3 server, pairing routes and Android permissions alone. Unplug USB devices to close raw handles already issued to programs.
 
@@ -93,7 +93,22 @@ shellcase-access status
 shellcase-open access
 ```
 
-`status` returns JSON with `active_count` and `features` keyed by screen name. Each feature reports availability, the Android permission needed for basic access, its sharing mode and whether confirmation is pending. A grant can be active even when nobody is reading. Preview and persistent file access do not count as temporary grants. Use the individual commands for optional permissions and live readings. The status command cannot start or stop sharing. Requesting the dashboard grants nothing.
+`status` returns `active_count`, `ready_count`, `in_use_count` and `features` keyed by screen name. Each feature reports availability, permission, scope, mode, state and pending confirmations. `active` counts both `ready` and `in_use`. The wire mode `background` corresponds to **On demand**. Local-only previews and persistent file access are separate. A raw USB handle can outlive a grant and Shellcase cannot track its use after export.
+
+#### Requesting access from Ubuntu
+
+```sh
+shellcase-access request microphone
+# Wait for the user to approve, then check the scope.
+shellcase-access status
+shellcase-mic levels --duration 3 --json
+```
+
+A request sends a notification. Tap and unlock to review within two minutes. Only one request can be pending. **Decline** leaves the feature off. A request cannot renew a grant or change its scope.
+
+For microphone, camera, GPS, sensors, Wi-Fi and cellular, the phone offers **Allow once** or **15 minutes** when the necessary permissions are available. **Allow once** covers the first data command, including a stream. Both expire after 15 minutes. A temporary grant reports `limit` as `once` or `timed`. **Any Ubuntu process or connected agent can use it.** A radio's own status includes live data and consumes a one-command grant. Use `shellcase-access status` for a check without consuming it.
+
+Quick approval uses the built-in mic with levels only unless you explicitly add audio, the rear camera for stills, precise GPS including GNSS, standard sensors without steps or vendor sensors, or basic network monitoring. Review settings on the phone for custom scopes, missing Android permissions, shared files, USB, Bluetooth and NFC. Opening settings never starts sharing.
 
 **Access → Shared files → Manage Android access** opens the system's [All files access](https://developer.android.com/training/data-storage/manage-all-files) settings for Shellcase on Android 11+. This grant covers shared storage. Other apps' private directories remain protected. It is independent of T3's per-thread approvals. Keep the grant off for private projects. Review the store restrictions before considering Play distribution.
 
@@ -175,7 +190,7 @@ Open **Access → Cellular → Enable access** to share basic diagnostics with a
 | Ubuntu command | What it does |
 | --- | --- |
 | `shellcase-cell capabilities` | Check Android’s reported telephony, modem, eSIM and IMS support. Works with access off. |
-| `shellcase-cell status` | Check access. When enabled, report carrier, roaming, service state, mobile data state, technology and signal where available. |
+| `shellcase-cell status` | Check access. When enabled, report carrier, roaming, mobile data state, technology and signal where available. Service state becomes available during monitoring. |
 | `shellcase-cell signal` | Read the latest modem report, including [LTE](https://developer.android.com/reference/android/telephony/CellSignalStrengthLte) and [5G NR](https://developer.android.com/reference/android/telephony/CellSignalStrengthNr) power and quality measurements when reported. |
 | `shellcase-cell monitor --interval 2 --count 10` | Collect ten JSON lines two seconds apart. Omit the count to stream until interrupted. With cell details enabled, samples include cached registered cells so you can observe changes. |
 | `shellcase-cell cells` | Request updated serving and neighbouring cells for the active data subscription. Use `cells --cached` for Android’s last observations across radios. |
@@ -217,9 +232,9 @@ Only send commands you understand to tags you control. Protocol commands can cau
 Open **Access → GPS** and grant precise location if prompted. GPS sharing starts off, even when Shellcase already has permission for Wi-Fi or cellular diagnostics. Choose a mode on the phone.
 
 - **While open** stops when you close the GPS screen, leave Shellcase or lock the phone. Run commands from a connected T3 session.
-- **Background** asks for confirmation and keeps sharing through a dedicated [Android location foreground service](https://developer.android.com/develop/background-work/services/fgs/service-types#location). Notifications must be enabled. Tap **Stop GPS** in the notification or on the GPS screen to end sharing independently of T3. Restarting the app process never restores sharing.
+- **On demand** asks for confirmation and keeps sharing through a dedicated [Android location foreground service](https://developer.android.com/develop/background-work/services/fgs/service-types#location). Notifications must be enabled. Tap **Stop GPS** in the notification or on the GPS screen to end sharing independently of T3. Restarting the app process never restores sharing.
 
-**All Ubuntu processes and connected agents can use the receiver while sharing.** Shellcase keeps no track history. A command that prints positions, NMEA or raw measurements can still put sensitive data into terminal output and agent transcripts. Use `shellcase-gps status` for a check without coordinates. It reports the age of the last fix, time to first fix and signal counts as they become available. Multiple frequencies can count as separate signals.
+**All Ubuntu processes and connected agents can use the receiver while sharing.** The receiver starts with the first data command and stops after the last one. Fix and satellite summaries reset when the receiver stops. Shellcase keeps no track history. A command that prints positions, NMEA or raw measurements can still put sensitive data into terminal output and agent transcripts. Use `shellcase-gps status` for a check without coordinates. It reports the age of the last fix, time to first fix and signal counts as they become available. Multiple frequencies can count as separate signals.
 
 | Ubuntu command | Result |
 | --- | --- |
@@ -240,7 +255,7 @@ The bridge uses Android's [LocationManager](https://developer.android.com/refere
 
 Open **Access → Sensors → Sensor inventory** to see what Android exposes on this phone. Select a sensor for its ID, units, hardware and reporting mode. When sharing is on, the detail view also previews live values. Use the ID from the inventory or `shellcase-sensors list` in Ubuntu.
 
-Sharing starts off. **While open** stops when you close Sensors or leave the app. **Background** asks for confirmation and keeps a separate foreground service with an ongoing notification. Tap **Stop sensors** in the notification or the app to close subscriptions without interrupting T3 or GPS. Shellcase only requests samples for an active command or expanded preview.
+Sharing starts off. **While open** stops when you close Sensors or leave the app. **On demand** asks for confirmation and keeps a separate foreground service with an ongoing notification. Tap **Stop sensors** in the notification or the app to close subscriptions without interrupting T3 or GPS. Shellcase only requests samples for an active command or expanded preview.
 
 Every Ubuntu process and connected agent can read shared sensors. **Steps** requires Android's physical activity permission and exposes step counts and events for this session. **Vendor sensors** enables experimental access to manufacturer-specific readings. Their meaning can be undocumented and Android may block individual sensors. Both choices reset after use. Framework heart rate, heartbeat and off-body sensors are excluded.
 
@@ -275,7 +290,7 @@ When the main Shellcase window has focus and the phone is unlocked, the result i
 ### Camera
 
 1. Open **Access → Camera**, grant Android camera permission and select a lens. **Preview only** lets you check the framing without enabling Ubuntu capture.
-2. Stop the preview and choose **While open** or **Background**. While open sharing ends when you leave this screen. Background sharing requires confirmation and an ongoing [camera service notification](https://developer.android.com/develop/background-work/services/fgs/service-types#camera). It allows photos even when the phone is locked. Stop it in the app or notification.
+2. Stop the preview and choose **While open** or **On demand**. While open sharing ends when you leave this screen. On-demand sharing requires confirmation and an ongoing [camera service notification](https://developer.android.com/develop/background-work/services/fgs/service-types#camera). It allows photos even when the phone is locked. Stop it in the app or notification.
 3. Use a connected Ubuntu session for capture. **All guest processes and connected agents** can take repeated still photos with the selected camera until stopped. They can override the default format, resolution and capture settings. A logical rear camera may switch physical lenses as you zoom. Selecting another camera requires a new grant on the phone.
 
 ```sh
@@ -303,7 +318,7 @@ Capture writes binary data to a pipe or redirected file. Check the command's exi
 
 1. Open **Access → Microphone** or request it with `shellcase-open microphone`. Grant Android microphone access. Choose the input, profile, sample rate and channels. **Preview only** shows a local waveform and meters without sharing audio or levels. Stop the preview to change settings.
 2. Leave **Agent access** on **Levels only** for aggregate peak and RMS readings. Select **Audio and levels** to allow **all Ubuntu processes and connected agents** to record, stream, save or transmit sound. Shellcase itself keeps no recording history.
-3. Choose **While open** to stop when leaving the screen. **Background** requires confirmation and an ongoing [microphone notification](https://developer.android.com/develop/background-work/services/fgs/service-types#microphone). It continues while the phone is locked. Stop from the screen or notification. The timer starts when the microphone opens, defaults to 15 minutes and can be set to **Until stopped**. Agents cannot extend it.
+3. Choose **While open** to stop when leaving the screen. **On demand** requires confirmation and an ongoing [microphone notification](https://developer.android.com/develop/background-work/services/fgs/service-types#microphone). It continues while the phone is locked. Stop from the screen or notification. The microphone opens for a reader and closes after the last reader leaves. The timer starts at approval and includes idle time. It defaults to 15 minutes and can be set to **Until stopped**. Agents cannot extend it.
 
 ```sh
 shellcase-mic list
@@ -355,7 +370,7 @@ The [Android host](../android/src/main/kotlin/com/vordhosbn/shellcase) is one Gr
 | [sensors](../android/src/main/kotlin/com/vordhosbn/shellcase/sensors) | Discover Android sensors and stream timestamped readings to [shellcase-sensors](../android/src/main/c/shellcase-sensors.c). |
 | [camera](../android/src/main/kotlin/com/vordhosbn/shellcase/camera) | Manage lens selection, Camera2 preview, sharing and still capture for [shellcase-camera](../android/src/main/c/shellcase-camera.c). |
 | [microphone](../android/src/main/kotlin/com/vordhosbn/shellcase/microphone) | Run AudioRecord, enforce the phone's sharing and timeout settings and deliver levels or audio to [shellcase-mic](../android/src/main/c/shellcase-mic.c). |
-| [access](../android/src/main/kotlin/com/vordhosbn/shellcase/access) | Collect grant state for the Access tab and [shellcase-access status](../android/src/main/c/shellcase-access.c). Only the phone UI can use the registry's stop actions. |
+| [access](../android/src/main/kotlin/com/vordhosbn/shellcase/access) | Report grant and usage state for the Access tab and [shellcase-access](../android/src/main/c/shellcase-access.c). Review requests on the phone and enforce single-command and timed grants. |
 | [navigation](../android/src/main/kotlin/com/vordhosbn/shellcase/navigation) | Route [shellcase-open](../android/src/main/c/shellcase-open.c) requests to the foreground UI or a single-use notification. |
 | [ui](../android/src/main/kotlin/com/vordhosbn/shellcase/ui) | Render the Host, Connect, Access and Tools tabs, Ubuntu status and the task console. |
 
@@ -379,6 +394,14 @@ An isolated Linux network test ran T3 behind Shellcase's Kotlin forwarder with s
 ./gradlew :android:assembleDebug :android:testDebugUnitTest :android:lintDebug
 SHELLCASE_TEST_T3="$(command -v t3)" SHELLCASE_TEST_CODEX="$(command -v codex)" python3 -m unittest discover -s tests
 ```
+
+### On-demand access on Android 16 · 22 December 2026
+
+On the S22 Ultra, `shellcase-access request cellular` delivered a notification and left data access off. A duplicate request was rejected. **Allow once** authorized one seven-sample monitor. A second command was denied during the monitor and again afterward. The Access tab changed from **Ready** to **In use** and back to off.
+
+With Shellcase visible, Android showed a GPS listener during an Ubuntu monitor. Terminating the monitor removed the listener and returned the grant to **Ready**. Turning off sharing blocked further reads. The test discarded the monitor output on the phone.
+
+A one-minute **Levels only** grant left the mic idle. Android reported two separate recording intervals while the phone was locked, each about three seconds. The mic closed in between and the service stopped at the timer. The original command report expired before unlock. A fresh Ubuntu check confirmed zero temporary grants and a denied levels request after expiry. T3 Connect remained reachable. This test covered a short lock, with audio sharing off.
 
 ### Access on Android 16 · 22 December 2026
 

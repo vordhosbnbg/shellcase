@@ -1,5 +1,6 @@
 package com.vordhosbn.shellcase.sensors
 
+import com.vordhosbn.shellcase.access.Usage
 import android.Manifest
 import android.content.Context
 import android.content.Intent
@@ -24,6 +25,7 @@ internal class SensorHost(private val context: Context) {
 
     val activityGranted get() = context.checkSelfPermission(Manifest.permission.ACTIVITY_RECOGNITION) ==
         PackageManager.PERMISSION_GRANTED
+    val usage = Usage()
     private var sequence = 0
     private var pending: Pair<Int, SensorOptions>? = null
     val starting get() = pending != null
@@ -80,6 +82,7 @@ internal class SensorHost(private val context: Context) {
         owner = null
         val old = session
         session = null
+        usage.reset()
         old?.close()
         service?.finishSharing()
     }

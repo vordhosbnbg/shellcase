@@ -42,7 +42,7 @@ internal class CameraEngine(
     @Volatile private var device: CameraDevice? = null
     @Volatile private var closed = false
     @Volatile var rotation = 0
-    @Volatile var state = "Starting"
+    @Volatile var state = if (mode == CameraMode.BACKGROUND) "Ready" else "Starting"
         private set
     @Volatile var photos = 0
         private set
