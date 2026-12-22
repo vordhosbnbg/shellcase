@@ -1,6 +1,7 @@
 package com.vordhosbn.shellcase.ui
 
 import android.app.Activity
+import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.InsetDrawable
@@ -14,6 +15,9 @@ import com.vordhosbn.shellcase.HostSessions
 import com.vordhosbn.shellcase.Job
 import com.vordhosbn.shellcase.R
 import com.vordhosbn.shellcase.Session
+import com.vordhosbn.shellcase.camera.CameraActivity
+import com.vordhosbn.shellcase.cameraHost
+import com.vordhosbn.shellcase.navigation.Destination
 import com.vordhosbn.shellcase.server.DirectRoute
 import com.vordhosbn.shellcase.server.DirectSharing
 import com.vordhosbn.shellcase.server.T3Server
@@ -63,7 +67,7 @@ class HostScreen(
         val task: Session?, val busy: Boolean, val filesAllowed: Boolean,
         val sharing: DirectSharing.State?, val connect: ConnectCard.Model?,
         val ubuntu: UbuntuMonitor.State?, val usb: String?, val bluetooth: String?, val wifi: String?,
-        val cellular: String?, val nfc: String?, val gps: String?, val sensors: String?
+        val cellular: String?, val nfc: String?, val gps: String?, val sensors: String?, val camera: String?
     )
 
     val root = column()
@@ -108,6 +112,30 @@ class HostScreen(
         scroll.scrollTo(0, 0)
     }
 
+    internal fun open(target: Destination) {
+        dismiss()
+        when (target) {
+            Destination.HOST -> navigate(0)
+            Destination.CONNECT -> navigate(1)
+            Destination.UBUNTU -> navigate(UBUNTU)
+            else -> navigate(2)
+        }
+        when (target) {
+            Destination.FILES -> if (AndroidAccess.supportsSharedFiles) dialogs.sharedFiles(AndroidAccess.sharedFilesAllowed)
+            Destination.USB -> usb.show()
+            Destination.BLUETOOTH -> bluetooth.show()
+            Destination.WIFI -> wifi.show()
+            Destination.CELLULAR -> cellular.show()
+            Destination.NFC -> nfc.show()
+            Destination.GPS -> gps.show()
+            Destination.SENSORS -> sensors.show()
+            Destination.CAMERA -> camera()
+            else -> Unit
+        }
+    }
+
+    private fun camera() = activity.startActivity(Intent(activity, CameraActivity::class.java))
+
     fun back(): Boolean {
         if (!showingUbuntu) return false
         navigate(0)
@@ -134,7 +162,8 @@ class HostScreen(
             if (page == 2) cellular.refresh(force || lastState?.page != page) else null,
             if (page == 2) nfc.refresh(force || lastState?.page != page) else null,
             if (page == 2) gps.refresh(force || lastState?.page != page) else null,
-            if (page == 2) sensors.refresh(force || lastState?.page != page) else null)
+            if (page == 2) sensors.refresh(force || lastState?.page != page) else null,
+            if (page == 2) activity.cameraHost.summary else null)
         if (force || state != lastState) {
             if (state.page != lastState?.page) renderNavigation()
             lastState = state
@@ -420,6 +449,7 @@ class HostScreen(
         body.item(R.drawable.ic_nfc, "NFC", state.nfc, R.drawable.ic_arrow) { nfc.show() }
         body.item(R.drawable.ic_gps, "GPS", state.gps, R.drawable.ic_arrow) { gps.show() }
         body.item(R.drawable.ic_pulse, "Sensors", state.sensors, R.drawable.ic_arrow) { sensors.show() }
+        body.item(R.drawable.ic_camera, "Camera", state.camera, R.drawable.ic_arrow) { camera() }
         body.item(R.drawable.ic_document, "Agent notes", "AGENTS.md", R.drawable.ic_arrow,
             ready && !state.busy) { dialogs.guide() }
 

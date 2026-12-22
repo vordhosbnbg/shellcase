@@ -26,7 +26,7 @@ static void die(const char *operation) {
 
 static void usage(FILE *out);
 
-static int number(const char *text, int min, int max) {
+static inline int number(const char *text, int min, int max) {
     char *end;
     errno = 0;
     long n = strtol(text, &end, 10);

@@ -3,9 +3,11 @@ package com.vordhosbn.shellcase.runtime
 import android.content.Context
 import android.os.Build
 import com.vordhosbn.shellcase.bluetoothHost
+import com.vordhosbn.shellcase.cameraHost
 import com.vordhosbn.shellcase.cellHost
 import com.vordhosbn.shellcase.gpsHost
 import com.vordhosbn.shellcase.nfcHost
+import com.vordhosbn.shellcase.screenRequests
 import com.vordhosbn.shellcase.sensorHost
 import com.vordhosbn.shellcase.usbHost
 import com.vordhosbn.shellcase.wifiHost
@@ -53,6 +55,8 @@ class CortexRuntime(private val context: Context) {
         workspace.installCommand("shellcase-nfc", context.assets::open)
         workspace.installCommand("shellcase-gps", context.assets::open)
         workspace.installCommand("shellcase-sensors", context.assets::open)
+        workspace.installCommand("shellcase-camera", context.assets::open)
+        workspace.installCommand("shellcase-open", context.assets::open)
     }
 
     fun open(command: GuestCommand): GuestProcess =
@@ -80,6 +84,8 @@ class CortexRuntime(private val context: Context) {
         context.nfcHost.socket?.let { env.add("SHELLCASE_NFC_SOCKET=$it") }
         context.gpsHost.socket?.let { env.add("SHELLCASE_GPS_SOCKET=$it") }
         context.sensorHost.socket?.let { env.add("SHELLCASE_SENSORS_SOCKET=$it") }
+        context.cameraHost.socket?.let { env.add("SHELLCASE_CAMERA_SOCKET=$it") }
+        context.screenRequests.socket?.let { env.add("SHELLCASE_SCREEN_SOCKET=$it") }
         // Cortex's emulator test settings for ARM binaries under Intel translation.
         if (Build.SUPPORTED_ABIS.first() == "x86_64") {
             env.addAll(listOf("OPENSSL_armcap=0", "GNUTLS_CPUID_OVERRIDE=0x1", "NETTLE_FAT_OVERRIDE=none"))

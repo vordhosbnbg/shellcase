@@ -74,6 +74,7 @@ class HostService : Service() {
             else if (sessions.canStopAll) {
                 gpsHost.stop()
                 sensorHost.stop()
+                cameraHost.stop()
                 sessions.stopAll()
             }
             settle()

@@ -255,6 +255,39 @@ Each row represents one event. Group by `sensor` and align on [Android event tim
 - `--hz` requests 1–1,000 Hz for continuous sensors, default 50. Hardware limits, [Android rate limits](https://developer.android.com/develop/sensors-and-location/sensors/sensors_overview#sensors-rate-limiting) and other listeners affect delivery. On-change and trigger sensors report on events. Screen-off collection can pause if the phone sleeps.
 - `actual_hz` is the average callback rate for that sensor using event timestamps. `dropped` counts events that could not enter that subscriber's bounded queue. It cannot detect losses before Android delivers an event. Shellcase keeps no recording unless a command saves its output.
 
+### Screen requests
+
+Run `shellcase-open --list` to discover destinations. `shellcase-open camera` opens the camera controls and `shellcase-open sensors` opens sensor sharing. With no argument, the command selects **Host**. Opening a screen never grants Android permissions, enables a tool or takes a photo.
+
+When the main Shellcase window has focus and the phone is unlocked, the result is `opened`. With another app or dialog in front, or on a locked phone, the result is `notified`. Tap the notification and unlock normally to continue. A notification expires after two minutes, works once and replaces any earlier request. The command cannot wake or unlock the phone, launch arbitrary intents or dismiss the lock screen. Android controls [background activity starts](https://developer.android.com/guide/components/activities/secure-bal) and whether notifications appear on the lock screen. Enable **Agent screen requests** in Android notification settings if needed.
+
+### Camera
+
+1. Open **Tools → Camera**, grant Android camera permission and select a lens. **Preview only** lets you check the framing without enabling Ubuntu capture.
+2. Stop the preview and choose **While open** or **Background**. While open sharing ends when you leave this screen. Background sharing requires confirmation and an ongoing [camera service notification](https://developer.android.com/develop/background-work/services/fgs/service-types#camera). It allows photos even when the phone is locked. Stop it in the app or notification.
+3. Use a connected Ubuntu session for capture. **All guest processes and connected agents** can take repeated still photos with the selected camera until stopped. They can override the default format, resolution and capture settings. A logical rear camera may switch physical lenses as you zoom. Selecting another camera requires a new grant on the phone.
+
+```sh
+shellcase-camera status
+shellcase-camera list
+shellcase-camera info rear
+shellcase-camera capture rear --format jpeg > photo.jpg
+shellcase-camera capture rear --format dng --iso 200 --exposure-ms 20 > photo.dng
+```
+
+Discovery returns JSON. Use the IDs and supported sizes listed on your device. Some details require camera permission. [Physical lens routing](https://developer.android.com/media/camera/camera2/multi-camera) and [DNG](https://developer.android.com/reference/android/hardware/camera2/DngCreator) support vary by device. A listed camera can reject a particular stream configuration.
+
+| Capture option | Meaning |
+| --- | --- |
+| `--format jpeg` or `--format dng` | Choose compressed JPEG or a RAW negative. The phone sets the default. |
+| `--size 1920x1080` | Request a listed width and height for this format. Switching formats without a size uses the largest listed size for the new format. |
+| `--zoom 2` | Request a zoom ratio in the camera's advertised range. |
+| `--iso 200 --exposure-ms 12.5` | Set both sensitivity and exposure time together. Omit both for automatic exposure. |
+| `--focus 0` | Set focus distance in diopters, with zero at infinity. Omit for automatic focus. |
+| `--wb daylight` | Choose a supported white balance mode from `info`. Defaults to automatic. |
+
+Capture writes binary data to a pipe or redirected file. Check the command's exit status and discard partial output on failure. Redirection can truncate an existing file even if access is denied. Shellcase keeps no photo history and does not add GPS coordinates. A program receiving the image can save or transmit it. Video and microphone capture are outside this release.
+
 ## Integration boundary
 
 - [Gradle](../android/build.gradle) compiles the runtime, PTY, document path helper and native libraries from the [upstream Cortex 1.30.11 submodule](https://github.com/ssfuisu/cortex/tree/v1.30.11). Keeping the original Java packages preserves JNI lookup. Upstream's terminal activity, updater and tab lifecycle stay outside the APK.
@@ -287,6 +320,8 @@ The [Android host](../android/src/main/kotlin/com/vordhosbn/shellcase) is one Gr
 | [nfc](../android/src/main/kotlin/com/vordhosbn/shellcase/nfc) | Manage foreground tag discovery, NDEF records and per-tap approvals for [shellcase-nfc](../android/src/main/c/shellcase-nfc.c). |
 | [gps](../android/src/main/kotlin/com/vordhosbn/shellcase/gps) | Manage GPS sharing, the location service and GNSS subscriptions for [shellcase-gps](../android/src/main/c/shellcase-gps.c). |
 | [sensors](../android/src/main/kotlin/com/vordhosbn/shellcase/sensors) | Discover Android sensors and stream timestamped readings to [shellcase-sensors](../android/src/main/c/shellcase-sensors.c). |
+| [camera](../android/src/main/kotlin/com/vordhosbn/shellcase/camera) | Manage lens selection, Camera2 preview, sharing and still capture for [shellcase-camera](../android/src/main/c/shellcase-camera.c). |
+| [navigation](../android/src/main/kotlin/com/vordhosbn/shellcase/navigation) | Route [shellcase-open](../android/src/main/c/shellcase-open.c) requests to the foreground UI or a single-use notification. |
 | [ui](../android/src/main/kotlin/com/vordhosbn/shellcase/ui) | Render the Host, Connect and Tools tabs, Ubuntu status and the task console. |
 
 When you tap the play icon on **Host**, [MainActivity](../android/src/main/kotlin/com/vordhosbn/shellcase/MainActivity.kt) sends a job to [HostService](../android/src/main/kotlin/com/vordhosbn/shellcase/HostService.kt). The service starts a [foreground notification](https://developer.android.com/develop/background-work/services/fgs/launch) and runs [HostRunner](../android/src/main/kotlin/com/vordhosbn/shellcase/HostRunner.kt) on a worker thread. The runner prepares Ubuntu and opens a terminal with the command defined by the T3 integration. The [launcher](../android/src/main/assets/shellcase) sets the physical home and working directory. [host.sh](../android/src/main/assets/host.sh) starts T3 directly or through the [Codex compatibility helper](../scripts/cortex-runtime.py) when Codex is installed. The host manages `~/provider.mjs`, `~/shellcase`, `~/host.sh`, `~/cortex-login.py` and `~/cortex-runtime.py`. Put personal scripts elsewhere.
@@ -309,6 +344,14 @@ An isolated Linux network test ran T3 behind Shellcase's Kotlin forwarder with s
 ./gradlew :android:assembleDebug :android:testDebugUnitTest :android:lintDebug
 SHELLCASE_TEST_T3="$(command -v t3)" SHELLCASE_TEST_CODEX="$(command -v codex)" python3 -m unittest discover -s tests
 ```
+
+### Camera and screen requests on Android 16 · 22 December 2026
+
+The S22 Ultra retained T3 Connect after the signed update. `shellcase-open camera` opened Camera with access off. The Ubuntu command lab listed seven camera entries including logical and physical configurations. The rear camera listed 18 JPEG sizes and one DNG size.
+
+Capture was denied with sharing off and during local preview. While open sharing allowed a default rear JPEG, a 640×480 JPEG requested with ISO 200, 20 ms exposure, infinity focus and daylight white balance, and a DNG. The same grant denied a front camera request. Background sharing delivered a rear JPEG with Shellcase off screen. Closing the visible screen and stopping the background service both blocked later captures. The test checked file signatures and lengths in memory on the phone. It did not assess image quality, confirm effective manual settings from metadata or test each physical lens.
+
+With the phone locked, `shellcase-open sensors` returned `notified` and left the lock screen in place. Tapping the notification and unlocking opened Sensors with sharing off. Camera sharing stayed off and T3 stayed online.
 
 ### Sensors on Android 16 · 22 December 2026
 

@@ -1,10 +1,12 @@
 package com.vordhosbn.shellcase
 
 import android.app.Activity
+import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import com.vordhosbn.shellcase.navigation.Destination
 import com.vordhosbn.shellcase.runtime.CortexRuntime
 import com.vordhosbn.shellcase.tools.AndroidAccess
 import com.vordhosbn.shellcase.ui.HostScreen
@@ -15,6 +17,7 @@ class MainActivity : Activity() {
     private val tick = object : Runnable {
         override fun run() {
             screen.refresh()
+            consumeRequest()
             main.postDelayed(this, 350)
         }
     }
@@ -60,15 +63,31 @@ class MainActivity : Activity() {
     // Re-read installed files when returning to the UI, including after process death.
     override fun onResume() {
         super.onResume()
+        screenRequests.foreground = this
         screen.refresh(force = true)
         main.postDelayed(tick, 350)
     }
 
     override fun onPause() {
+        if (screenRequests.foreground === this) screenRequests.foreground = null
         main.removeCallbacks(tick)
         screen.pause()
         super.onPause()
     }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (screenRequests.foreground === this) consumeRequest()
+    }
+
+    private fun consumeRequest() {
+        if (intent?.action == "com.vordhosbn.shellcase.OPEN_SCREEN") {
+            screenRequests.take(intent)?.let { openScreen(it) }
+        }
+    }
+
+    internal fun openScreen(target: Destination) = screen.open(target)
 
     override fun onDestroy() {
         screen.dismiss()

@@ -38,7 +38,9 @@ Install the signed ARM64 APK from the [latest release](https://github.com/vordho
 3. Start T3 on **Host**. When **Online** appears, tap the agent to [sign in](docs/android-host.md#harnesses).
 4. For [direct pairing](docs/android-host.md#direct-pairing), open **Connect**. Keep **This device** for a client on the phone, or choose a trusted Wi-Fi or VPN address and confirm sharing. Tap **Create token** and enter the address and one-time token in T3. Direct connections use plain HTTP.
 
-Run `pwd && uname -m` in **Tools → Run command** to check your workspace and CPU architecture. **Tools** also lets you grant optional access to [shared files](docs/android-host.md#optional-access), [USB devices](docs/android-host.md#usb-devices), [Bluetooth](docs/android-host.md#bluetooth), [Wi-Fi](docs/android-host.md#wi-fi), [cellular diagnostics](docs/android-host.md#cellular), [NFC tags](docs/android-host.md#nfc), [GPS](docs/android-host.md#gps) and [sensors](docs/android-host.md#sensors).
+Run `pwd && uname -m` in **Tools → Run command** to check your workspace and CPU architecture. **Tools** also lets you grant optional access to [shared files](docs/android-host.md#optional-access), [USB devices](docs/android-host.md#usb-devices), [Bluetooth](docs/android-host.md#bluetooth), [Wi-Fi](docs/android-host.md#wi-fi), [cellular diagnostics](docs/android-host.md#cellular), [NFC tags](docs/android-host.md#nfc), [GPS](docs/android-host.md#gps), [sensors](docs/android-host.md#sensors) and [cameras](docs/android-host.md#camera).
+
+Agents can [request a screen](docs/android-host.md#screen-requests) with `shellcase-open`. You control sharing on the phone.
 
 ## Build from source
 
