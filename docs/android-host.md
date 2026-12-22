@@ -13,6 +13,12 @@
 5. Tap the installed harness to sign in or check its account. Choose a [connection method](#connecting) to use the phone from a T3 client. Pick the provider and approval policy in T3.
 6. In **Tools**, tap **Run command** and run the sample. Tap the workspace path in **Tools** or the **Workspace** row on **Host** to copy the full Android path for a T3 project. The display shortens the path with `~`. Each command starts a new Bash process. Files persist across commands. Shell variables and the current directory do not.
 
+### Background activity
+
+Shellcase keeps your current T3 profile by default. To reduce periodic work, stop T3 on **Host**, open **Tools → Background activity**, tap **Use Phone profile**, then start T3. T3 shows this as a custom profile based on Balanced. Provider checks run every 15 minutes when needed. Automatic Git fetches are off. Use manual fetch for remote changes and **Refresh providers** for immediate model updates. Local branch checks still run.
+
+To undo the change, stop T3 and tap **Restore previous profile** in the same sheet. Shellcase saves just the previous background activity setting. Changes made to other settings in T3 are kept. Changing the profile in T3 takes precedence and removes the restore option while that profile is selected.
+
 ### Ubuntu status
 
 After setup, tap **Host → Ubuntu**. **Ready** means Shellcase started Bash and read the installed environment. T3 can be stopped. The page shows the Ubuntu release, Cortex version, architecture, Android's Linux kernel and Bash version.

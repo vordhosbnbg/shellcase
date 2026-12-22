@@ -15,6 +15,7 @@ import android.widget.*
 import com.vordhosbn.shellcase.Job
 import com.vordhosbn.shellcase.R
 import com.vordhosbn.shellcase.harnesses.codex.Codex
+import com.vordhosbn.shellcase.server.BackgroundActivity
 import com.vordhosbn.shellcase.server.DirectRoute
 import com.vordhosbn.shellcase.tools.AndroidAccess
 import com.vordhosbn.shellcase.workspace.Workspace
@@ -118,6 +119,32 @@ class HostDialogs(
             else {
                 dialog.dismiss()
                 launch(Job.RUN, command)
+            }
+        }
+    }
+
+    fun backgroundActivity(stopped: () -> Boolean) {
+        val profile = runCatching { BackgroundActivity(workspace) }.getOrElse {
+            message("Couldn’t read T3 settings. Check them in T3 Code.")
+            return
+        }
+        sheet("Background activity", R.drawable.ic_history) { dialog ->
+            note("Current T3 profile · ${profile.label}")
+            note("Phone uses Balanced with provider checks every 15 minutes and automatic Git fetches off. Manual refresh and local branch checks still work.")
+            when {
+                profile.selected && !profile.canRestore -> note("Change this custom profile in T3 Code.")
+                !stopped() -> note("Stop T3 on Host before changing the profile.")
+                else -> {
+                    if (!profile.selected) note("You can restore this profile here until you change it in T3 Code.")
+                    val action = if (profile.selected) "Restore previous profile" else "Use Phone profile"
+                    button(action, if (profile.selected) R.drawable.ic_refresh else R.drawable.ic_check) {
+                        dialog.dismiss()
+                        if (!stopped()) message("Stop T3 before changing the profile.")
+                        else runCatching { profile.apply() }
+                            .onSuccess { message("Profile saved for the next T3 start.") }
+                            .onFailure { message("Couldn’t save. Reopen Background activity and try again.") }
+                    }
+                }
             }
         }
     }

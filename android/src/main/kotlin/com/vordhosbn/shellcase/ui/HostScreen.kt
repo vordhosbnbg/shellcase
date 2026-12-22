@@ -400,6 +400,12 @@ internal class HostScreen(
             if (ready) copyBar("~/.shellcase/workspace", "workspace path", workspace.projects.canonicalPath)
         }
         body.section("WORKSPACE")
+        if (T3Server.distribution.installed(workspace)) {
+            body.item(R.drawable.ic_history, "Background activity", "T3 provider checks and Git fetches",
+                R.drawable.ic_arrow, ready && !state.busy) {
+                dialogs.backgroundActivity { sessions.canStart(Job.SERVE) && sessions.check == null }
+            }
+        }
         body.item(R.drawable.ic_pulse, "Run diagnostics", "Bash, packages, workspace and DNS",
             R.drawable.ic_arrow, ready && !state.busy) { ubuntu.diagnostics() }
         body.item(R.drawable.ic_document, "Agent notes", "AGENTS.md", R.drawable.ic_arrow,
