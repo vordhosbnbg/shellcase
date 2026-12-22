@@ -286,7 +286,29 @@ Discovery returns JSON. Use the IDs and supported sizes listed on your device. S
 | `--focus 0` | Set focus distance in diopters, with zero at infinity. Omit for automatic focus. |
 | `--wb daylight` | Choose a supported white balance mode from `info`. Defaults to automatic. |
 
-Capture writes binary data to a pipe or redirected file. Check the command's exit status and discard partial output on failure. Redirection can truncate an existing file even if access is denied. Shellcase keeps no photo history and does not add GPS coordinates. A program receiving the image can save or transmit it. Video and microphone capture are outside this release.
+Capture writes binary data to a pipe or redirected file. Check the command's exit status and discard partial output on failure. Redirection can truncate an existing file even if access is denied. Shellcase keeps no photo history and does not add GPS coordinates. A program receiving the image can save or transmit it. Video capture is unsupported.
+
+### Microphone
+
+1. Open **Tools → Microphone** or request it with `shellcase-open microphone`. Grant Android microphone access. Choose the input, profile, sample rate and channels. **Preview only** shows a local waveform and meters without sharing audio or levels. Stop the preview to change settings.
+2. Leave **Agent access** on **Levels only** for aggregate peak and RMS readings. Select **Audio and levels** to allow **all Ubuntu processes and connected agents** to record, stream, save or transmit sound. Shellcase itself keeps no recording history.
+3. Choose **While open** to stop when leaving the screen. **Background** requires confirmation and an ongoing [microphone notification](https://developer.android.com/develop/background-work/services/fgs/service-types#microphone). It continues while the phone is locked. Stop from the screen or notification. The timer starts when the microphone opens, defaults to 15 minutes and can be set to **Until stopped**. Agents cannot extend it.
+
+```sh
+shellcase-mic list
+shellcase-mic info
+shellcase-mic status
+shellcase-mic levels --interval 500 --duration 10 --json
+shellcase-mic record --duration 10 > clip.wav
+shellcase-mic stream --rate 48000 --channels 1 |
+  ffmpeg -f s16le -ar 48000 -ac 1 -i - clip.flac
+```
+
+`record` writes a WAV file to stdout. `stream` writes headerless signed 16-bit little-endian PCM. Both use the phone's settings. Optional `--rate` and `--channels` reject mismatches before output. Redirect binary output to a file or pipe. A stopped session, input change or slow reader can interrupt a stream. Check the exit status and discard partial recordings. Up to four readers can subscribe together.
+
+`--duration` takes 1–3600 whole seconds. It is required for `record` and optional for `stream` and `levels`. Levels use 100–5000 ms windows in 100 ms increments. `--json` emits one object per window with elapsed milliseconds and peak and RMS in dBFS, combining both channels. The floor is −96 dBFS. These readings do not measure calibrated sound pressure.
+
+Android decides the [actual recording route](https://developer.android.com/reference/android/media/AudioRecord#getPreferredDevice()). A listed input or format can fail. Shellcase stops if the routed device differs from your selection. **Speech recognition** selects Android's speech capture profile without transcribing anything. **Unprocessed** appears only on phones that [advertise support](https://developer.android.com/reference/android/media/AudioManager#PROPERTY_SUPPORT_AUDIO_SOURCE_UNPROCESSED). The bridge does not provide call audio or system playback.
 
 ## Integration boundary
 
@@ -321,6 +343,7 @@ The [Android host](../android/src/main/kotlin/com/vordhosbn/shellcase) is one Gr
 | [gps](../android/src/main/kotlin/com/vordhosbn/shellcase/gps) | Manage GPS sharing, the location service and GNSS subscriptions for [shellcase-gps](../android/src/main/c/shellcase-gps.c). |
 | [sensors](../android/src/main/kotlin/com/vordhosbn/shellcase/sensors) | Discover Android sensors and stream timestamped readings to [shellcase-sensors](../android/src/main/c/shellcase-sensors.c). |
 | [camera](../android/src/main/kotlin/com/vordhosbn/shellcase/camera) | Manage lens selection, Camera2 preview, sharing and still capture for [shellcase-camera](../android/src/main/c/shellcase-camera.c). |
+| [microphone](../android/src/main/kotlin/com/vordhosbn/shellcase/microphone) | Run AudioRecord, enforce the phone's sharing and timeout settings and deliver levels or audio to [shellcase-mic](../android/src/main/c/shellcase-mic.c). |
 | [navigation](../android/src/main/kotlin/com/vordhosbn/shellcase/navigation) | Route [shellcase-open](../android/src/main/c/shellcase-open.c) requests to the foreground UI or a single-use notification. |
 | [ui](../android/src/main/kotlin/com/vordhosbn/shellcase/ui) | Render the Host, Connect and Tools tabs, Ubuntu status and the task console. |
 
@@ -344,6 +367,14 @@ An isolated Linux network test ran T3 behind Shellcase's Kotlin forwarder with s
 ./gradlew :android:assembleDebug :android:testDebugUnitTest :android:lintDebug
 SHELLCASE_TEST_T3="$(command -v t3)" SHELLCASE_TEST_CODEX="$(command -v codex)" python3 -m unittest discover -s tests
 ```
+
+### Microphone on Android 16 · 22 December 2026
+
+The S22 Ultra offered two microphone inputs and two profiles. The Ubuntu command lab used the default built-in input at 48 kHz mono. `shellcase-open microphone` opened the controls without starting capture. Sharing off and preview denied audio and levels. Levels-only sharing produced ten readings in one second and rejected both recording and streaming.
+
+While open and background sharing each delivered 48,000 frames in a one-second WAV and 48,000 frames in a separate raw stream. All four contained nonzero samples. Each mode rejected a mismatched stereo request. Leaving the screen interrupted an active stream. In the background test, Shellcase was off screen during capture and the one-minute timer ended sharing. After a meter accessibility update, a separate levels-only background run verified that **Stop microphone** ended recording and left T3 online.
+
+The checks kept audio in memory on the phone and discarded it. They did not evaluate sound quality, stereo capture, alternate inputs or locked-screen operation.
 
 ### Camera and screen requests on Android 16 · 22 December 2026
 

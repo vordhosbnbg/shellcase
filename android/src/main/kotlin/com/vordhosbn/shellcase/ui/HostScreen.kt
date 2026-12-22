@@ -17,6 +17,8 @@ import com.vordhosbn.shellcase.R
 import com.vordhosbn.shellcase.Session
 import com.vordhosbn.shellcase.camera.CameraActivity
 import com.vordhosbn.shellcase.cameraHost
+import com.vordhosbn.shellcase.micHost
+import com.vordhosbn.shellcase.microphone.MicActivity
 import com.vordhosbn.shellcase.navigation.Destination
 import com.vordhosbn.shellcase.server.DirectRoute
 import com.vordhosbn.shellcase.server.DirectSharing
@@ -67,7 +69,8 @@ class HostScreen(
         val task: Session?, val busy: Boolean, val filesAllowed: Boolean,
         val sharing: DirectSharing.State?, val connect: ConnectCard.Model?,
         val ubuntu: UbuntuMonitor.State?, val usb: String?, val bluetooth: String?, val wifi: String?,
-        val cellular: String?, val nfc: String?, val gps: String?, val sensors: String?, val camera: String?
+        val cellular: String?, val nfc: String?, val gps: String?, val sensors: String?, val camera: String?,
+        val mic: String?
     )
 
     val root = column()
@@ -130,10 +133,12 @@ class HostScreen(
             Destination.GPS -> gps.show()
             Destination.SENSORS -> sensors.show()
             Destination.CAMERA -> camera()
+            Destination.MICROPHONE -> microphone()
             else -> Unit
         }
     }
 
+    private fun microphone() = activity.startActivity(Intent(activity, MicActivity::class.java))
     private fun camera() = activity.startActivity(Intent(activity, CameraActivity::class.java))
 
     fun back(): Boolean {
@@ -163,7 +168,8 @@ class HostScreen(
             if (page == 2) nfc.refresh(force || lastState?.page != page) else null,
             if (page == 2) gps.refresh(force || lastState?.page != page) else null,
             if (page == 2) sensors.refresh(force || lastState?.page != page) else null,
-            if (page == 2) activity.cameraHost.summary else null)
+            if (page == 2) activity.cameraHost.summary else null,
+            if (page == 2) activity.micHost.summary else null)
         if (force || state != lastState) {
             if (state.page != lastState?.page) renderNavigation()
             lastState = state
@@ -450,6 +456,7 @@ class HostScreen(
         body.item(R.drawable.ic_gps, "GPS", state.gps, R.drawable.ic_arrow) { gps.show() }
         body.item(R.drawable.ic_pulse, "Sensors", state.sensors, R.drawable.ic_arrow) { sensors.show() }
         body.item(R.drawable.ic_camera, "Camera", state.camera, R.drawable.ic_arrow) { camera() }
+        body.item(R.drawable.ic_mic, "Microphone", state.mic, R.drawable.ic_arrow) { microphone() }
         body.item(R.drawable.ic_document, "Agent notes", "AGENTS.md", R.drawable.ic_arrow,
             ready && !state.busy) { dialogs.guide() }
 

@@ -43,7 +43,7 @@ def inspect_apk(apk, version, code, *, test=False):
                       "assets/devpkgs-arm64.tar", "assets/runtimepkgs-arm64.tar",
                       "assets/shellcase-usb", "assets/shellcase-bt", "assets/shellcase-wifi", "assets/shellcase-cell",
                       "assets/shellcase-nfc", "assets/shellcase-gps", "assets/shellcase-sensors",
-                      "assets/shellcase-camera", "assets/shellcase-open",
+                      "assets/shellcase-camera", "assets/shellcase-mic", "assets/shellcase-open",
                       "assets/usb-serial-for-android-LICENSE.txt",
                       "assets/libcortex-hook-arm64.so", "lib/arm64-v8a/libcortex-pty.so",
                       "lib/arm64-v8a/libcortex-exec.so"):
@@ -94,7 +94,7 @@ def package(mode):
         for candidate in (DEBUG, RELEASE):
             with zipfile.ZipFile(candidate) as archive:
                 for name in ("libcortex-hook-arm64.so", "shellcase-usb", "shellcase-bt", "shellcase-wifi", "shellcase-cell",
-                             "shellcase-nfc", "shellcase-gps", "shellcase-sensors", "shellcase-camera", "shellcase-open"):
+                             "shellcase-nfc", "shellcase-gps", "shellcase-sensors", "shellcase-camera", "shellcase-mic", "shellcase-open"):
                     if archive.read(f"assets/{name}") != (guest / name).read_bytes():
                         raise ValueError(f"{candidate} does not contain the source-built {name}")
         revision = subprocess.check_output(["git", "rev-parse", "--short=7", "HEAD"], text=True).strip()

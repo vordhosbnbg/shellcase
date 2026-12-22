@@ -6,6 +6,7 @@ import com.vordhosbn.shellcase.bluetooth.BluetoothHost
 import com.vordhosbn.shellcase.camera.CameraHost
 import com.vordhosbn.shellcase.cellular.CellHost
 import com.vordhosbn.shellcase.gps.GpsHost
+import com.vordhosbn.shellcase.microphone.MicHost
 import com.vordhosbn.shellcase.navigation.ScreenRequests
 import com.vordhosbn.shellcase.nfc.NfcHost
 import com.vordhosbn.shellcase.sensors.SensorHost
@@ -22,6 +23,7 @@ class ShellcaseApp : Application() {
     internal val gps by lazy { GpsHost(this) }
     internal val sensors by lazy { SensorHost(this) }
     internal val camera by lazy { CameraHost(this) }
+    internal val mic by lazy { MicHost(this) }
     internal val screens by lazy { ScreenRequests(this) }
 }
 
@@ -33,4 +35,5 @@ internal val Context.nfcHost get() = (applicationContext as ShellcaseApp).nfc
 internal val Context.gpsHost get() = (applicationContext as ShellcaseApp).gps
 internal val Context.sensorHost get() = (applicationContext as ShellcaseApp).sensors
 internal val Context.cameraHost get() = (applicationContext as ShellcaseApp).camera
+internal val Context.micHost get() = (applicationContext as ShellcaseApp).mic
 internal val Context.screenRequests get() = (applicationContext as ShellcaseApp).screens

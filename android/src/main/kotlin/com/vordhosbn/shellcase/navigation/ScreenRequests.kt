@@ -29,7 +29,7 @@ import java.util.concurrent.TimeoutException
 internal enum class Destination(val title: String) {
     HOST("Host"), CONNECT("Connect"), TOOLS("Tools"), UBUNTU("Ubuntu"), FILES("Shared files"),
     USB("USB devices"), BLUETOOTH("Bluetooth"), WIFI("Wi-Fi"), CELLULAR("Cellular"),
-    NFC("NFC"), GPS("GPS"), SENSORS("Sensors"), CAMERA("Camera");
+    NFC("NFC"), GPS("GPS"), SENSORS("Sensors"), CAMERA("Camera"), MICROPHONE("Microphone");
 
     val key get() = name.lowercase()
     companion object {

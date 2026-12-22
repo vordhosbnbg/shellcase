@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Added **Tools → Microphone** and `shellcase-mic` for local preview, levels-only monitoring, WAV recording and live PCM streams. Choose an input and auto-stop timer, then share while open or in the background.
 - Added **Tools → Camera** and `shellcase-camera` for lens discovery, local preview, JPEG and DNG photos, and manual capture settings. Share one camera while open or start background sharing on the phone.
 - Added `shellcase-open` to navigate to a Shellcase screen or request it through a notification. Opening a screen never grants access.
 - Added **Tools → Sensors** and `shellcase-sensors` for live previews and multi-sensor recording in JSON, NDJSON or CSV. Choose foreground or background sharing, with separate opt-ins for steps and experimental vendor sensors.

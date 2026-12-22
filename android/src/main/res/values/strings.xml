@@ -1,0 +1,4 @@
+<resources>
+    <string name="mic_rms">RMS  %1$s dBFS</string>
+    <string name="mic_peak">Peak  %1$s dBFS</string>
+</resources>

@@ -7,6 +7,7 @@ import com.vordhosbn.shellcase.cameraHost
 import com.vordhosbn.shellcase.cellHost
 import com.vordhosbn.shellcase.gpsHost
 import com.vordhosbn.shellcase.nfcHost
+import com.vordhosbn.shellcase.micHost
 import com.vordhosbn.shellcase.screenRequests
 import com.vordhosbn.shellcase.sensorHost
 import com.vordhosbn.shellcase.usbHost
@@ -56,6 +57,7 @@ class CortexRuntime(private val context: Context) {
         workspace.installCommand("shellcase-gps", context.assets::open)
         workspace.installCommand("shellcase-sensors", context.assets::open)
         workspace.installCommand("shellcase-camera", context.assets::open)
+        workspace.installCommand("shellcase-mic", context.assets::open)
         workspace.installCommand("shellcase-open", context.assets::open)
     }
 
@@ -85,6 +87,7 @@ class CortexRuntime(private val context: Context) {
         context.gpsHost.socket?.let { env.add("SHELLCASE_GPS_SOCKET=$it") }
         context.sensorHost.socket?.let { env.add("SHELLCASE_SENSORS_SOCKET=$it") }
         context.cameraHost.socket?.let { env.add("SHELLCASE_CAMERA_SOCKET=$it") }
+        context.micHost.socket?.let { env.add("SHELLCASE_MIC_SOCKET=$it") }
         context.screenRequests.socket?.let { env.add("SHELLCASE_SCREEN_SOCKET=$it") }
         // Cortex's emulator test settings for ARM binaries under Intel translation.
         if (Build.SUPPORTED_ABIS.first() == "x86_64") {
