@@ -10,7 +10,37 @@ Shellcase checks immediately on return to the app. It also checks when a direct 
 
 Every probe still validates the environment ID. The [HTTP route](https://github.com/pingdotgg/t3code/blob/v0.1.16/apps/server/src/http.ts#L576-L589) calls [getDescriptor](https://github.com/pingdotgg/t3code/blob/v0.1.16/apps/server/src/environment/ServerEnvironment.ts#L328-L397). Identity and most fields are cached, but runtime fields read three [publishing and relay settings](https://github.com/pingdotgg/t3code/blob/v0.1.16/apps/server/src/cloud/config.ts#L52-L79) and [uptime history](https://github.com/pingdotgg/t3code/blob/v0.1.16/apps/server/src/cloud/alwaysOn.ts#L82-L88) via the [file-backed store](https://github.com/pingdotgg/t3code/blob/v0.1.16/apps/server/src/auth/ServerSecretStore.ts#L194-L209). Concurrent callers can share a pending read. Widely spaced probes start new reads.
 
-## Phone measurements
+### Codex discovery and the optional Phone profile
+
+The [Android launcher](../android/src/main/assets/host.sh) checks the installed T3 version when a Codex cache exists. On T3 v0.1.16 the [provider probe](https://github.com/pingdotgg/t3code/blob/v0.1.16/apps/server/src/provider/CodexProvider.ts#L1204-L1236) uses a [probe environment](https://github.com/pingdotgg/t3code/blob/v0.1.16/packages/provider-core/src/server/snapshotProbe.ts#L136-L138) that sets `MISE_OFFLINE=1`. The [session adapter](https://github.com/pingdotgg/t3code/blob/v0.1.16/apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.ts#L2243-L2265) does not set it. Both identify as `T3 Code`.
+
+The [wrapper](../scripts/cortex-runtime.py) lets that exact probe (`app-server -c thread_unload_delay_secs=0`) use Codex’s native catalog. A [configured catalog](https://github.com/openai/codex/blob/rust-v0.178.0/codex-rs/model-provider/src/provider.rs#L765-L779) makes Codex use a static model list, so an ordinary refresh could never produce the fresh cache stamp T3 was waiting for. Version and help commands also skip the catalog. Sessions get a private, atomically replaced direct-tool catalog made from the latest cache for that Codex home. A failed read gets one 100 ms retry. Existing processes retain their loaded catalog. The DNS relay and hosted search settings still apply.
+
+The probe signature is an implementation detail. If the installed T3 version is unfamiliar, the version check fails or the server inherits `MISE_OFFLINE=1`, Shellcase keeps the previous startup catalog. Custom arguments also keep direct tools. Recheck both launch paths when changing the T3 pin. Avoid setting `MISE_OFFLINE=1` on an individual session with the same arguments and originator. A network failure, a user-supplied static catalog or a delayed response can still leave T3 polling until its deadline.
+
+The [Phone profile](android-host.md#background-activity) changes two of T3’s [Balanced defaults](https://github.com/pingdotgg/t3code/blob/v0.1.16/packages/shared/src/backgroundActivitySettings.ts#L35-L56). It leaves host monitoring and pause rules alone. Shellcase changes nothing until the user applies it with T3 stopped. No global timers, file reads, Git commands or server binaries are intercepted.
+
+## Codex refresh measurements
+
+On the Galaxy S22 Ultra, the installed ARM64 versions of T3 (0.1.16) and Codex (0.178.0) ran in a separate test application. A local HTTPS fixture supplied a disposable account and a newer synthetic model. Six explicit refreshes per launcher returned the old model six times with the startup catalog and the new model six times with native discovery. The original signed installation stayed online.
+
+| Per refresh | Startup catalog | Native discovery |
+|---|---:|---:|
+| Median T3 RPC duration | 3.51 s | 0.50 s |
+| Median cache opens, all processes | 27 | 4 |
+| Mean server CPU per 9 s window | 1.48 s | 0.86 s |
+| Server CPU range | 1.28–1.62 s | 0.34–1.79 s |
+| Requests to the local model endpoint | 0 | 1–2 |
+
+This measures a forced refresh. The local endpoint has little network latency, and the server CPU counter excludes Codex, TLS service and client CPU. Garbage collection can move work between windows. In two starts per launcher, the descriptor became ready after 5.28 and 5.52 s with the old launcher and 6.08 and 5.59 s with the new one. The new path checks the installed version once at startup. The sample is too short to establish a startup regression or a new connected idle average. Real refreshes can use additional data and energy.
+
+In a separate check, Codex started through the session wrapper, listed the new model and executed `/usr/bin/true` using `command/exec`. The catalog specified direct tools and the regular Responses format. Codex reported live search enabled and standalone search disabled. No live model or web search request was made. T3’s `server.getSettings` confirmed the Phone overrides and the restored Performance profile. An unrelated setting survived both edits.
+
+To reproduce, use the isolated setup below and compare the launchers at `4b0e85e` with the updated files. Run four fresh Balanced homes in new, old, old, new order. Bind an HTTPS fixture to loopback, use temporary trust only for the test process and point both `chatgpt_base_url` and `openai_base_url` at it. Supply the [test account response](https://github.com/openai/codex/blob/rust-v0.178.0/codex-rs/app-server/tests/common/auth_fixtures.rs) with the local origin and serve one model from `/backend-api/codex/models`. Block external requests. Use different slugs for the old and new models and pad each catalog to about 669 KB. After startup, connect a local fixture client, wait eight seconds, then run three `server.refreshProviders` calls with `instanceId=codex` and `fresh=true`. Restore a stale 2020 cache before each call. Wait 250 ms, measure T3 process CPU and directory inotify opens for nine seconds starting with the request, then check the new slug. Avoid reading the cache during the measurement.
+
+For the smaller automated check, set `SHELLCASE_TEST_T3` to an absolute path to the pinned T3 executable and run `python3 -B -m unittest discover -s tests -p test_android_host.py -k native_discovery`. This uses a metadata-only provider and exercises T3’s real probe, atomic replacement and the next session’s launch arguments without a model service.
+
+## Health monitor measurements
 
 Galaxy S22 Ultra, 22 December 2026. **Connected Balanced averaged 3.85% of one core, down from 6.27%**. The under-3% target remains open. Battery Saver averaged just under 3%, but reached 3.77% in the window with a refresh. The installed app, projects, credentials and profile were left alone.
 
@@ -89,7 +119,7 @@ On the configured phone fixtures, the server's inotify descriptors matched both 
 
 ### Codex catalog
 
-[ChatGPT discovery](https://github.com/pingdotgg/t3code/blob/v0.1.16/apps/server/src/provider/CodexProvider.ts#L538-L605) lists models, reads and decodes the cache every 100 ms for up to three seconds, then lists again if `fetched_at` is at least the spawn time. Shellcase's [direct-tool catalog](../scripts/cortex-runtime.py#L62-L85) is a separate startup read.
+[ChatGPT discovery](https://github.com/pingdotgg/t3code/blob/v0.1.16/apps/server/src/provider/CodexProvider.ts#L538-L605) lists models, reads and decodes the cache every 100 ms for up to three seconds, then lists again if `fetched_at` is at least the spawn time. The Shellcase launcher lets Codex supply a fresh stamp. The polling implementation remains in T3.
 
 Within one discovery attempt, reuse a valid parsed stamp only when device, inode, size, mtime and ctime match at the best available precision. Check the opened file before and after reading, and recheck the path for replacement. Retry missing, partial and malformed files. Reserve time **inside** the existing deadline for one unconditional read even with identical metadata. Retain the initial model list on timeout. [The optional integration test](../tests/test_idle.py) checks the current behavior on stale data, atomic rename, equal-size writes with restored mtime, and deletion followed by partial and then complete JSON. An upstream change should also test indistinguishable metadata and a write just before the deadline.
 
@@ -103,6 +133,12 @@ After the short phone run, eight simultaneous refresh RPCs for one subscribed wo
 
 Adapt the [full-status queue](https://github.com/pingdotgg/t3code/blob/v0.1.16/apps/server/src/vcs/VcsStatusBroadcaster.ts#L1197-L1241) for branch refreshes. Share concurrent reads per normalized worktree, preserving distinct linked worktrees and subscriber semantics. Coalesce invalidations arriving during a read into one trailing refresh. Explicit refreshes and observed changes must see a sufficiently new result. Keep observation ordering and clear pending work on errors. Test concurrent callers, cancellation, failure, detached HEAD, worktree deletion, external checkout during a read and a detailed subscriber joining mid-flight.
 
+### Further upstream proposals
+
+On the connected phone, 24 branch refreshes produced 48 worktree probes. [The null-branch fallback](https://github.com/pingdotgg/t3code/blob/v0.1.16/apps/server/src/vcs/VcsStatusBroadcaster.ts#L1242-L1248) asks for a root after [currentBranch](https://github.com/pingdotgg/t3code/blob/v0.1.16/apps/server/src/git/GitWorkflowService.ts#L403-L419) already checked the repository. Return repository status and branch together before trying to share reads across requests. Keep detached HEAD distinct from a missing checkout. The measured counts do not establish that the requests shared a worktree.
+
+Profile allocations during simultaneous provider checks, snapshot construction, serialization and broadcast. Record GC events alongside CPU in a disposable build. Worker CPU alone cannot identify GC. Test staggering scheduled checks only if it reduces contention while keeping manual checks immediate and active sessions responsive. Keep heap and host pressure warnings enabled.
+
 ## Files changed in Shellcase
 
 | Area | Files |
@@ -111,4 +147,6 @@ Adapt the [full-status queue](https://github.com/pingdotgg/t3code/blob/v0.1.16/a
 | [Server integration](../android/src/main/kotlin/com/vordhosbn/shellcase/server) | `T3Server.kt`, `HealthMonitor.kt`, `SharingNetworks.kt`, `TcpForwarder.kt` |
 | [Android tests](../android/src/test/kotlin/com/vordhosbn/shellcase) | `HostSessionsTest.kt`, `server/HealthMonitorTest.kt`, `server/T3ServerTest.kt`, `server/TcpForwarderTest.kt` |
 | Measurement and cache tests | [bench-idle.py](../scripts/bench-idle.py), [bench-client.mjs](../scripts/bench-client.mjs), [test_idle.py](../tests/test_idle.py) |
+| Profile and launcher | [BackgroundActivity.kt](../android/src/main/kotlin/com/vordhosbn/shellcase/server/BackgroundActivity.kt), [HostScreen.kt](../android/src/main/kotlin/com/vordhosbn/shellcase/ui/HostScreen.kt), [Sheets.kt](../android/src/main/kotlin/com/vordhosbn/shellcase/ui/Sheets.kt), [host.sh](../android/src/main/assets/host.sh), [cortex-runtime.py](../scripts/cortex-runtime.py) |
+| Profile and launcher tests | [BackgroundActivityTest.kt](../android/src/test/kotlin/com/vordhosbn/shellcase/server/BackgroundActivityTest.kt), [test_android_host.py](../tests/test_android_host.py), [test_cortex_runtime.py](../tests/test_cortex_runtime.py) |
 | Documentation | This report, [Android host](android-host.md), [changelog](../CHANGELOG.md) |
