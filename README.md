@@ -39,6 +39,8 @@ Install the signed ARM64 APK from the [latest release](https://github.com/vordho
 3. Start T3 on **Host**. When **Online** appears, tap the agent to [sign in](docs/android-host.md#harnesses).
 4. For [direct pairing](docs/android-host.md#direct-pairing), open **Connect**. Keep **This device** for a client on the phone, or choose a trusted Wi-Fi or VPN address and confirm sharing. Tap **Create token** and enter the address and one-time token in T3. Direct connections use plain HTTP.
 
+New installations use the **Phone** profile. T3 checks providers every 15 minutes and leaves Git fetches to you. To change profiles, stop T3 and open [**Tools → Background activity**](docs/android-host.md#background-activity).
+
 Run `pwd && uname -m` in **Tools → Run command** to check your workspace and CPU architecture. **Tools** also includes Ubuntu diagnostics, agent notes and installed versions.
 
 Open [**Access**](docs/android-host.md#optional-access) to review or stop sharing. Choose from shared files, [USB devices](docs/android-host.md#usb-devices), [Bluetooth](docs/android-host.md#bluetooth), [Wi-Fi](docs/android-host.md#wi-fi), [cellular diagnostics](docs/android-host.md#cellular), [NFC tags](docs/android-host.md#nfc), [GPS](docs/android-host.md#gps), [sensors](docs/android-host.md#sensors), [cameras](docs/android-host.md#camera) and [microphones](docs/android-host.md#microphone).

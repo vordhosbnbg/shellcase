@@ -4,7 +4,7 @@
 
 - Shellcase checks a healthy T3 server every 30 seconds in the background to reduce CPU use. Opening Shellcase or detecting a connection failure prompts an immediate check. Startup and recovery still use fast checks.
 - Codex provider checks can now refresh the model catalog while direct tools and hosted search are enabled. New Codex sessions use the latest cached models.
-- Added an optional **Phone** profile under **Tools → Background activity**. Check providers every 15 minutes, switch off automatic Git fetches and restore your previous T3 profile from the same screen.
+- New T3 installations default to **Phone**, which checks providers every 15 minutes and turns off automatic Git fetches. Upgrades keep your current profile. Stop T3 and open **Tools → Background activity** to switch profiles.
 
 ## 0.4.0 - 2026-12-22
 

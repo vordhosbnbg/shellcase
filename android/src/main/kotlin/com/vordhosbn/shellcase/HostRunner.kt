@@ -5,6 +5,7 @@ import com.vordhosbn.shellcase.runtime.CortexRuntime
 import com.vordhosbn.shellcase.runtime.GuestCommand
 import com.vordhosbn.shellcase.runtime.PackageInstaller
 import com.vordhosbn.shellcase.runtime.ToolPackage
+import com.vordhosbn.shellcase.server.BackgroundActivity
 import com.vordhosbn.shellcase.server.ConnectStatus
 import com.vordhosbn.shellcase.server.ConnectTrace
 import com.vordhosbn.shellcase.server.T3Server
@@ -35,7 +36,9 @@ class HostRunner(private val runtime: CortexRuntime) {
 
         val code = when (job) {
             Job.SETUP -> return "Ubuntu is ready"
-            Job.T3 -> install(T3Server.distribution)
+            Job.T3 -> install(T3Server.distribution).also { result ->
+                if (result == 0 && !session.cancelled) BackgroundActivity.initialize(runtime.workspace)
+            }
             Job.CODEX, Job.CLAUDE, Job.ANTIGRAVITY -> {
                 val harness = checkNotNull(session.harness)
                 for (tool in harness.packages(runtime.workspace)) {

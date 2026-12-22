@@ -15,9 +15,9 @@
 
 ### Background activity
 
-Shellcase keeps your current T3 profile by default. To reduce periodic work, stop T3 on **Host**, open **Tools → Background activity**, tap **Use Phone profile**, then start T3. T3 shows this as a custom profile based on Balanced. Provider checks run every 15 minutes when needed. Automatic Git fetches are off. Use manual fetch for remote changes and **Refresh providers** for immediate model updates. Local branch checks still run.
+New T3 installations start with **Phone**. T3 shows it as a custom profile based on Balanced. Provider checks run every 15 minutes when needed. Automatic Git fetches are off. Fetch manually for remote changes and use **Refresh providers** for immediate model updates. Local branch checks still run.
 
-To undo the change, stop T3 and tap **Restore previous profile** in the same sheet. Shellcase saves just the previous background activity setting. Changes made to other settings in T3 are kept. Changing the profile in T3 takes precedence and removes the restore option while that profile is selected.
+Upgrades keep your current profile. To switch, stop T3 on **Host**, open **Tools → Background activity**, choose **Use Phone profile** or **Use Balanced profile**, then start T3. If you switched to Phone from a different profile, **Restore previous profile** brings that choice back. Shellcase saves only the previous background activity setting. Changes to other T3 settings are kept. Changing the profile in T3 takes precedence.
 
 ### Ubuntu status
 

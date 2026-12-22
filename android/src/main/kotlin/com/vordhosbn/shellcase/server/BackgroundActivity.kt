@@ -5,11 +5,22 @@ import org.json.JSONObject
 import org.json.JSONTokener
 import java.io.File
 import java.nio.file.Files
+import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.StandardCopyOption.ATOMIC_MOVE
 import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 
 /** A preview of one offline settings edit. Only the backgroundActivity field belongs to it. */
 internal class BackgroundActivity(private val workspace: Workspace) {
+    companion object {
+        /** Only seed a new T3 home. An existing home can use Balanced without a settings file. */
+        fun initialize(workspace: Workspace) {
+            val data = workspace.toolHome("t3").resolve("userdata")
+            if (!Files.notExists(data.toPath(), NOFOLLOW_LINKS)) return
+            val profile = BackgroundActivity(workspace)
+            if (profile.before == null && profile.saved == null) profile.apply()
+        }
+    }
+
     private val home = workspace.toolHome("t3")
     private val data = home.resolve("userdata")
     private val settings = data.resolve("settings.json")
@@ -24,13 +35,16 @@ internal class BackgroundActivity(private val workspace: Workspace) {
     private val current = document.optJSONObject(key)
     val selected = current != null && matches(current, phone)
     private val saved = read(backup)
-    val canRestore = selected && saved != null
+    private val previous = if (selected && saved != null) parse(saved) else null
+    val canRestore = previous != null
+    val restoreLabel = previous?.let { labelOf(it.optJSONObject(key)) }
 
-    val label = when {
-        selected -> "Phone"
-        current == null && (document.has("providerHealthRefreshInterval") ||
+    val label = if (selected) "Phone" else labelOf(current)
+
+    private fun labelOf(activity: JSONObject?) = when {
+        activity == null && (document.has("providerHealthRefreshInterval") ||
             document.has("automaticGitFetchInterval")) -> "Custom"
-        else -> when (current?.optString("profile", "balanced") ?: document.optString("backgroundActivityProfile", "balanced")) {
+        else -> when (activity?.optString("profile", "balanced") ?: document.optString("backgroundActivityProfile", "balanced")) {
             "balanced" -> "Balanced"
             "performance" -> "Performance"
             "battery-saver" -> "Battery Saver"
@@ -82,8 +96,7 @@ internal class BackgroundActivity(private val workspace: Workspace) {
         check(read(settings) == before)
         val updated = parse(before)
         if (selected) {
-            check(saved != null && read(backup) == saved)
-            val previous = parse(saved)
+            check(previous != null && read(backup) == saved)
             if (previous.has(key)) updated.put(key, previous.getJSONObject(key)) else updated.remove(key)
         } else {
             // Save only the previous field (or its absence), never a copy of account settings.

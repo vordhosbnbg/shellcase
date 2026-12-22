@@ -19,6 +19,46 @@ class BackgroundActivityTest {
         file.writeText(raw)
     }
 
+    @Test fun freshInstallationDefaultsToPhoneAndCanSwitchBackToBalanced() {
+        // The guest launcher creates T3CODE_HOME before checking the installed binary.
+        workspace.toolHome("t3").mkdirs()
+        BackgroundActivity.initialize(workspace)
+        val initial = preview()
+        assertTrue(initial.selected)
+        assertEquals("Balanced", initial.restoreLabel)
+        BackgroundActivity.initialize(workspace)
+        initial.apply()
+        assertEquals("Balanced", preview().label)
+        BackgroundActivity.initialize(workspace)
+        assertFalse(settings().has("backgroundActivity"))
+        preview().apply()
+        assertTrue(preview().selected)
+    }
+
+    @Test fun existingT3HomeKeepsItsImplicitOrExplicitSettings() {
+        file.parentFile!!.mkdirs()
+        file.resolveSibling("environment-id").writeText("existing")
+        BackgroundActivity.initialize(workspace)
+        assertFalse(file.exists())
+        for (text in listOf("{}", """{"backgroundActivityProfile":"performance"}""",
+            """{"backgroundActivity":{"profile":"battery-saver"},"other":true}""", "{")) {
+            write(text)
+            BackgroundActivity.initialize(workspace)
+            assertEquals(text, file.readText())
+        }
+        assertFalse(workspace.storage.resolve("previous-background.json").exists())
+    }
+
+    @Test fun initializingDoesNotReplaceAnExistingRestorePoint() {
+        workspace.storage.mkdirs()
+        val backup = workspace.storage.resolve("previous-background.json")
+        val saved = """{"backgroundActivity":{"profile":"performance"}}"""
+        backup.writeText(saved)
+        BackgroundActivity.initialize(workspace)
+        assertFalse(file.exists())
+        assertEquals(saved, backup.readText())
+    }
+
     @Test fun previewLeavesDefaultsAloneAndRestoreRemovesTheOverride() {
         val first = preview()
         assertEquals("Balanced", first.label)
@@ -45,6 +85,7 @@ class BackgroundActivityTest {
               "providerHealthRefreshInterval":123000,"other":"private"}""")
         val initial = settings()
         preview().apply()
+        assertEquals("Custom", preview().restoreLabel)
         assertFalse(workspace.storage.resolve("previous-background.json").readText().contains("private"))
         write(settings().put("other", "edited").toString())
         preview().apply()
@@ -95,6 +136,7 @@ class BackgroundActivityTest {
         val initial = settings()
         assertEquals("Battery Saver", preview().label)
         preview().apply()
+        assertEquals("Battery Saver", preview().restoreLabel)
         preview().apply()
         assertTrue(initial.similar(settings()))
     }

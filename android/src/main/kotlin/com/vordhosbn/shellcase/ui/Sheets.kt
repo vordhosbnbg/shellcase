@@ -130,13 +130,17 @@ class HostDialogs(
         }
         sheet("Background activity", R.drawable.ic_history) { dialog ->
             note("Current T3 profile · ${profile.label}")
-            note("Phone uses Balanced with provider checks every 15 minutes and automatic Git fetches off. Manual refresh and local branch checks still work.")
+            note("New installations use Phone. It checks providers every 15 minutes and turns off automatic Git fetches. Manual refresh and local branch checks still work.")
             when {
                 profile.selected && !profile.canRestore -> note("Change this custom profile in T3 Code.")
                 !stopped() -> note("Stop T3 on Host before changing the profile.")
                 else -> {
                     if (!profile.selected) note("You can restore this profile here until you change it in T3 Code.")
-                    val action = if (profile.selected) "Restore previous profile" else "Use Phone profile"
+                    val action = when {
+                        !profile.selected -> "Use Phone profile"
+                        profile.restoreLabel == "Balanced" -> "Use Balanced profile"
+                        else -> "Restore previous profile"
+                    }
                     button(action, if (profile.selected) R.drawable.ic_refresh else R.drawable.ic_check) {
                         dialog.dismiss()
                         if (!stopped()) message("Stop T3 before changing the profile.")

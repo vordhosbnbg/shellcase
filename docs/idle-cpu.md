@@ -10,7 +10,7 @@ Shellcase checks immediately on return to the app. It also checks when a direct 
 
 Every probe still validates the environment ID. The [HTTP route](https://github.com/pingdotgg/t3code/blob/v0.1.16/apps/server/src/http.ts#L576-L589) calls [getDescriptor](https://github.com/pingdotgg/t3code/blob/v0.1.16/apps/server/src/environment/ServerEnvironment.ts#L328-L397). Identity and most fields are cached, but runtime fields read three [publishing and relay settings](https://github.com/pingdotgg/t3code/blob/v0.1.16/apps/server/src/cloud/config.ts#L52-L79) and [uptime history](https://github.com/pingdotgg/t3code/blob/v0.1.16/apps/server/src/cloud/alwaysOn.ts#L82-L88) via the [file-backed store](https://github.com/pingdotgg/t3code/blob/v0.1.16/apps/server/src/auth/ServerSecretStore.ts#L194-L209). Concurrent callers can share a pending read. Widely spaced probes start new reads.
 
-### Codex discovery and the optional Phone profile
+### Codex discovery and the default Phone profile
 
 The [Android launcher](../android/src/main/assets/host.sh) checks the installed T3 version when a Codex cache exists. On T3 v0.1.16 the [provider probe](https://github.com/pingdotgg/t3code/blob/v0.1.16/apps/server/src/provider/CodexProvider.ts#L1204-L1236) uses a [probe environment](https://github.com/pingdotgg/t3code/blob/v0.1.16/packages/provider-core/src/server/snapshotProbe.ts#L136-L138) that sets `MISE_OFFLINE=1`. The [session adapter](https://github.com/pingdotgg/t3code/blob/v0.1.16/apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.ts#L2243-L2265) does not set it. Both identify as `T3 Code`.
 
@@ -18,7 +18,9 @@ The [wrapper](../scripts/cortex-runtime.py) lets that exact probe (`app-server -
 
 The probe signature is an implementation detail. If the installed T3 version is unfamiliar, the version check fails or the server inherits `MISE_OFFLINE=1`, Shellcase keeps the previous startup catalog. Custom arguments also keep direct tools. Recheck both launch paths when changing the T3 pin. Avoid setting `MISE_OFFLINE=1` on an individual session with the same arguments and originator. A network failure, a user-supplied static catalog or a delayed response can still leave T3 polling until its deadline.
 
-The [Phone profile](android-host.md#background-activity) changes two of T3’s [Balanced defaults](https://github.com/pingdotgg/t3code/blob/v0.1.16/packages/shared/src/backgroundActivitySettings.ts#L35-L56). It leaves host monitoring and pause rules alone. Shellcase changes nothing until the user applies it with T3 stopped. No global timers, file reads, Git commands or server binaries are intercepted.
+The [Phone profile](android-host.md#background-activity) changes two of T3’s [Balanced defaults](https://github.com/pingdotgg/t3code/blob/v0.1.16/packages/shared/src/backgroundActivitySettings.ts#L35-L56). It extends provider checks to 15 minutes and disables automatic Git fetches. Host monitoring and pause rules stay the same. Shellcase applies Phone once when installing T3 into a new home. Upgrades and restarts keep the user's choice. No global timers, file reads, Git commands or server binaries are intercepted.
+
+On the Galaxy S22 Ultra, Phone averaged **3.36% of one core** during connected idle and Balanced averaged **3.92%**. Each profile was measured for 31 minutes on USB power with Android awake, Shellcase in the background and an idle client subscribed to provider status. The server used 62.58 CPU seconds on Phone and 72.87 on Balanced. Codex updated the model cache on every check, twice on Phone and six times on Balanced. Git activity varied, and the measurements exclude provider processes and the tunnel. This comparison does not establish battery savings.
 
 ## Codex refresh measurements
 
