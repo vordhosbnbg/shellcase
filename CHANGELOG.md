@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Shellcase checks a healthy T3 server every 30 seconds in the background to reduce CPU use. Opening Shellcase or detecting a connection failure prompts an immediate check. Startup and recovery still use fast checks.
+- Codex provider checks can now refresh the model catalog while direct tools and hosted search are enabled. New Codex sessions use the latest cached models.
 
 ## 0.4.0 - 2026-12-22
 

@@ -25,6 +25,12 @@ case "$1" in
     opts=()
     if [[ -s "$CODEX_HOME/models_cache.json" ]]; then
       opts=(--direct-tools --hosted-search)
+      # T3's probe environment is an implementation detail. Recheck it on upgrades.
+      if [[ ${MISE_OFFLINE:-} != 1 ]] &&
+         version=$(NO_COLOR=1 timeout 3 "$SC_DIR/t3/t3" --version 2>/dev/null) &&
+         [[ $version == 't3 v0.1.16' ]]; then
+        opts+=(--native-discovery)
+      fi
     fi
     exec python3 "$HOME/cortex-runtime.py" --port "$2" "${opts[@]}"
     ;;

@@ -1,4 +1,4 @@
-"""Proxy regression tests. No account, phone, package mirror or model required."""
+"""Codex launcher regression tests. No account, phone, package mirror or model required."""
 
 import json
 import os
@@ -10,9 +10,11 @@ import sys
 import tempfile
 import threading
 import unittest
+from unittest.mock import Mock, patch
 
 
-RUNTIME = runpy.run_path(str(Path(__file__).resolve().parents[1] / "scripts/cortex-runtime.py"))
+SCRIPT = str(Path(__file__).resolve().parents[1] / "scripts/cortex-runtime.py")
+RUNTIME = runpy.run_path(SCRIPT)
 PROXY = "http://127.0.0.1:39899"
 
 
@@ -44,6 +46,66 @@ class CortexRuntimeTest(unittest.TestCase):
             "-c", 'shell_environment_policy.set.https_proxy=""',
             "app-server", "one argument",
         ])
+
+    def test_only_a_known_probe_can_skip_the_direct_catalog(self):
+        RUNTIME["write_codex_wrapper"](self.wrapper, ["echo", "native"], PROXY,
+                                        session_command=["echo", "direct"])
+        probe = ["app-server", "-c", "thread_unload_delay_secs=0"]
+        env = dict(self.env, MISE_OFFLINE="1", CODEX_INTERNAL_ORIGINATOR_OVERRIDE="T3 Code")
+        for expected, args, extra in [
+            ("native", probe, {}),
+            ("direct", probe, {"MISE_OFFLINE": ""}),
+            ("direct", probe, {"CODEX_INTERNAL_ORIGINATOR_OVERRIDE": "other"}),
+            ("direct", [*probe, "--custom"], {}),
+            ("direct", ["app-server", "-c", "thread_unload_delay_secs=10"], {}),
+            ("direct", ["exec", "test"], {}),
+            ("native", ["--version"], {}),
+            ("native", ["app-server", "--help"], {}),
+        ]:
+            with self.subTest(args=args, extra=extra):
+                result = subprocess.check_output([self.wrapper, *args], env={**env, **extra}, text=True)
+                self.assertTrue(result.startswith(expected + " "))
+                self.assertIn('shell_environment_policy.set.HTTPS_PROXY=""', result)
+                self.assertTrue(result.endswith(" ".join(args) + "\n"))
+
+    def test_partial_or_missing_cache_has_one_bounded_retry(self):
+        cache = Mock()
+        valid = '{"models":[{"slug":"new"}]}'
+        with patch("time.sleep") as sleep:
+            cache.read_text.side_effect = ["{", valid]
+            self.assertEqual(RUNTIME["read_models"](cache), [{"slug": "new"}])
+            sleep.assert_called_once_with(0.1)
+            cache.read_text.side_effect = [FileNotFoundError(), '{"models":[]}']
+            with self.assertRaisesRegex(SystemExit, "Refresh providers"):
+                RUNTIME["read_models"](cache)
+            self.assertEqual(cache.read_text.call_count, 4)
+
+    def test_session_catalog_tracks_replacement_and_isolated_homes(self):
+        cli = self.root / "fixture"
+        cli.write_text('#!/bin/bash\nprintf "%s\\n" "$@"\n')
+        cli.chmod(0o700)
+
+        def launch(home, slug):
+            cache = home / "models_cache.json"
+            updated = cache.with_suffix(".tmp")
+            updated.write_text(json.dumps({"models": [{"slug": slug}]}))
+            updated.replace(cache)
+            args = subprocess.check_output(
+                [sys.executable, "-I", SCRIPT, "--launch-session", self.root, "1", cli, "app-server"],
+                env=dict(self.env, CODEX_HOME=home), text=True, timeout=10).splitlines()
+            self.assertEqual(args[-1], "app-server")
+            self.assertIn("features.standalone_web_search=false", args)
+            path = Path(json.loads(args[-2].split("=", 1)[1]))
+            self.assertEqual(json.loads(path.read_text())["models"][0]["slug"], slug)
+            self.assertEqual(json.loads(cache.read_text())["models"], [{"slug": slug}])
+            return path
+
+        first = launch(self.root, "old")
+        self.assertEqual(first, launch(self.root, "new"))
+        other = self.root / "secondary"
+        other.mkdir()
+        self.assertNotEqual(first, launch(other, "other"))
+        self.assertEqual(json.loads(first.read_text())["models"][0]["slug"], "new")
 
     def test_existing_proxy_is_preserved_and_stays_out_of_arguments(self):
         for key in ("HTTPS_PROXY", "https_proxy"):

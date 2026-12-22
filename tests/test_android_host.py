@@ -1,8 +1,9 @@
 """Check the exact commands shipped as Shellcase assets without a phone or account."""
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 import json
 import os
 from pathlib import Path
+import runpy
 import select
 import shutil
 import signal
@@ -15,6 +16,7 @@ import urllib.error
 import urllib.request
 
 
+SCRIPTS = Path(__file__).resolve().parents[1] / 'scripts'
 ASSETS = Path(__file__).resolve().parents[1] / 'android/src/main/assets'
 
 
@@ -95,8 +97,63 @@ class AndroidHostTest(unittest.TestCase):
         args = [str(self.home / 'cortex-runtime.py'), '--port', '39000']
         self.assertEqual(self.invoke('serve', '39000').splitlines(), args)
         (self.store / 'codex-home/models_cache.json').write_text('{"models":[]}')
-        self.assertEqual(self.invoke('serve', '39000').splitlines(),
-                         args + ['--direct-tools', '--hosted-search'])
+        direct = args + ['--direct-tools', '--hosted-search']
+        self.assertEqual(self.invoke('serve', '39000').splitlines(), direct)
+        t3 = self.store / 't3/t3'
+        t3.write_text('#!/bin/bash\necho "t3 v0.1.16"\n')
+        self.assertEqual(self.invoke('serve', '39000').splitlines(), direct + ['--native-discovery'])
+        self.env['MISE_OFFLINE'] = '1'
+        self.assertEqual(self.invoke('serve', '39000').splitlines(), direct)
+        del self.env['MISE_OFFLINE']
+        t3.write_text('#!/bin/bash\necho "t3 v0.1.17"\n')
+        self.assertEqual(self.invoke('serve', '39000').splitlines(), direct)
+
+    @unittest.skipUnless(os.environ.get('SHELLCASE_TEST_T3'), 'set SHELLCASE_TEST_T3')
+    def test_native_discovery_with_direct_tool_sessions(self):
+        # Exercise the actual pinned T3 probe environment with an offline CLI.
+        bench = runpy.run_path(str(SCRIPTS / 'bench-idle.py'))
+        port = self.prepare_server()
+        self.env['CORTEX_ROOT'] = os.environ.get('CORTEX_ROOT', str(self.home))
+        shutil.copyfile(ASSETS / 'shellcase', self.home / 'shellcase')
+        shutil.copyfile(SCRIPTS / 'cortex-runtime.py', self.home / 'cortex-runtime.py')
+        cache = self.store / 'codex-home/models_cache.json'
+        cache.parent.mkdir()
+        cache.write_text(json.dumps({'fetched_at': '2020-01-01T00:00:00Z',
+                                     'models': [{'slug': 'old'}], 'pad': 'x' * 669000}))
+        cli = self.store / 'codex/bin/codex'
+        cli.parent.mkdir(parents=True)
+        cli.write_text(bench['CODEX'] + '''
+    if method == 'model/list' and not globals().get('checked'):
+        from pathlib import Path
+        checked = True
+        if not any(arg.startswith('model_catalog_json=') for arg in sys.argv):
+            cache = Path(home) / 'models_cache.json'
+            update = cache.with_suffix('.tmp')
+            update.write_text(json.dumps({'fetched_at': '2090-01-01T00:00:00Z',
+                                          'models': [{'slug': 'new'}]}))
+            update.replace(cache)
+''')
+        cli.chmod(0o700)
+        calls = self.home / 'calls'
+        with closing(bench['CacheOpens'](cache)) as opens, self.server(port):
+            for _ in range(100):
+                if calls.exists() and calls.read_text().splitlines().count('model/list') == 2:
+                    break
+                time.sleep(0.1)
+            self.assertEqual(calls.read_text().splitlines().count('model/list'), 2)
+            self.assertIn(opens.read(), range(1, 7))
+            wrapper, = (self.store / 'tmp').glob('provider-*/codex')
+            self.assertFalse(list(wrapper.parent.glob('models*.json')))
+            self.stub('codex/bin/codex')
+            args = subprocess.check_output(
+                [wrapper, 'app-server', '-c', 'thread_unload_delay_secs=0'],
+                env=dict(self.env, CODEX_HOME=cache.parent, CODEX_INTERNAL_ORIGINATOR_OVERRIDE='T3 Code'),
+                text=True, timeout=10).splitlines()
+            self.assertIn('web_search=live', args)
+            catalog, = [json.loads(a.split('=', 1)[1]) for a in args if a.startswith('model_catalog_json=')]
+            self.assertEqual(json.loads(Path(catalog).read_text())['models'],
+                             [{'slug': 'new', 'tool_mode': 'direct', 'use_responses_lite': False}])
+            self.assertEqual(json.loads(cache.read_text())['models'], [{'slug': 'new'}])
 
     def test_connect_commands_share_the_private_home(self):
         self.stub('t3/t3')
