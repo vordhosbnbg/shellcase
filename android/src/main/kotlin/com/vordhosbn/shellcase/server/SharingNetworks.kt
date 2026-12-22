@@ -14,7 +14,8 @@ import kotlin.concurrent.thread
 internal class SharingNetworks(
     private val connectivity: ConnectivityManager,
     private val main: Handler,
-    changed: () -> Unit
+    changed: () -> Unit,
+    private val connectionFailed: () -> Unit
 ) : AutoCloseable {
     val sharing = DirectSharing(::listen, changed)
     private val transports = mutableMapOf<Network, Transport>()
@@ -82,7 +83,9 @@ internal class SharingNetworks(
 
     private fun listen(route: DirectRoute, result: (Boolean) -> Unit): AutoCloseable {
         val forwarder = TcpForwarder(InetSocketAddress(route.address, T3Server.PORT),
-            InetSocketAddress("127.0.0.1", T3Server.PORT))
+            InetSocketAddress("127.0.0.1", T3Server.PORT)) {
+            main.post { if (!closed) connectionFailed() }
+        }
         thread(name = "T3 direct listener") {
             try {
                 forwarder.serve { main.post { result(true) } }

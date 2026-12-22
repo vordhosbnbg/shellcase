@@ -380,7 +380,9 @@ When you tap the play icon on **Host**, [MainActivity](../android/src/main/kotli
 
 Shellcase reads [T3 CLI](https://github.com/pingdotgg/t3code/blob/v0.1.16/apps/server/src/cli/connect.ts) status as JSON in a separate, interruptible check. A new task takes priority and checks leave previous command results intact. Provisioning can fail after sign-in. Shellcase checks the current server run's recent private trace for the relay's [host limit error](https://github.com/pingdotgg/t3code/blob/v0.1.16/packages/contracts/src/relay.ts#L521). Trace lines, account identifiers and relay URLs stay out of the card.
 
-Closing the activity leaves the service running. A force-stop or reboot requires another explicit start. Reopening the app reads installed files and checks live session state. Clearing app storage or uninstalling erases the private workspace and credentials.
+Closing the activity leaves the service running. Shellcase checks a healthy local T3 server every five seconds while visible and every 30 seconds in the background. Returning to the app or detecting a failed connection prompts a check. Startup and recovery retry after 1.5 seconds. A silent hang can therefore take about 25 seconds longer to show up in the background. See the [idle CPU measurements and reproduction steps](idle-cpu.md).
+
+A force-stop or reboot requires another explicit start. Reopening the app reads installed files and checks live session state. Clearing app storage or uninstalling erases the private workspace and credentials.
 
 For a new harness, add a `Harness` entry and wire its jobs into the runner, guest scripts and UI. Test its archive layout, launcher and sign-in flow. The runtime can install another tool without knowing its package name or version.
 

@@ -35,20 +35,8 @@ object T3Server {
     }
 
     /** The local descriptor only indicates server readiness. Connect has a separate status command. */
-    fun monitor(active: () -> Boolean, changed: (Health) -> Unit) {
-        var attempts = 0
-        var previous: Health? = null
-        while (active()) {
-            val health = probe(++attempts)
-            if (health != previous) changed(health)
-            previous = health
-            Thread.sleep(if (health == Health.ONLINE) 5000 else 1500)
-        }
-    }
-
-    private fun probe(attempt: Int): Health {
-        val connection = URL("$ADDRESS/.well-known/t3/environment").openConnection() as HttpURLConnection
-        val unavailable = if (attempt < 10) Health.STARTING else Health.UNREACHABLE
+    internal fun probe(address: String = ADDRESS): Health {
+        val connection = URL("$address/.well-known/t3/environment").openConnection() as HttpURLConnection
         return try {
             connection.connectTimeout = 1500
             connection.readTimeout = 1500
@@ -57,12 +45,12 @@ object T3Server {
                 503 -> Health.INITIALIZING
                 200 -> connection.inputStream.bufferedReader().use {
                     if (JSONObject(it.readText()).optString("environmentId").isNotBlank()) Health.ONLINE
-                    else unavailable
+                    else Health.UNREACHABLE
                 }
-                else -> unavailable
+                else -> Health.UNREACHABLE
             }
         } catch (_: Exception) {
-            unavailable
+            Health.UNREACHABLE
         } finally {
             connection.disconnect()
         }

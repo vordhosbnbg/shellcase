@@ -79,6 +79,26 @@ class HostSessionsTest {
         }
     }
 
+    @Test fun healthChecksStopOnCancellationAndUnexpectedExit() {
+        var monitoring = true
+        val host = HostSessions { monitoring = false }
+        val server = requireNotNull(host.start(Job.SERVE))
+        server.run({ Process() }) {
+            host.stopServer()
+            assertFalse(monitoring)
+        }
+        server.finish("Stopped")
+        host.serverExited(server)
+
+        val next = requireNotNull(host.start(Job.SERVE))
+        monitoring = true
+        host.serverExited(server)
+        assertTrue(monitoring)
+        next.finish("Exited")
+        host.serverExited(next)
+        assertFalse(monitoring)
+    }
+
     @Test fun restartWaitsForExitAndStopAllCancelsPendingRestart() {
         val server = requireNotNull(sessions.start(Job.SERVE))
         server.run({ Process() }) {

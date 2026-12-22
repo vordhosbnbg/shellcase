@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Shellcase checks a healthy T3 server every 30 seconds in the background to reduce CPU use. Opening Shellcase or detecting a connection failure prompts an immediate check. Startup and recovery still use fast checks.
+
 ## 0.4.0 - 2026-12-22
 
 - Added **On demand** sharing. The Access tab shows which grants are ready and which are in use. The microphone, GPS and cellular listener now stop between requests.

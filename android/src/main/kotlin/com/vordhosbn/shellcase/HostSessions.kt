@@ -39,7 +39,7 @@ enum class Job(
 }
 
 /** Owned by the main thread. A cold process always starts stopped. */
-class HostSessions {
+class HostSessions(private val stopHealthChecks: () -> Unit = {}) {
     var server: Session? = null
         private set
     var task: Session? = null
@@ -95,6 +95,7 @@ class HostSessions {
     /** A restart can only follow the exit of the original server process. */
     fun serverExited(session: Session): Boolean {
         if (server !== session || !session.done) return false
+        stopHealthChecks()
         cancelCheck()
         connect.serverChanged()
         val restart = restarting
@@ -115,6 +116,7 @@ class HostSessions {
     }
 
     fun stopServer() {
+        stopHealthChecks()
         cancelCheck()
         sharing?.stop()
         server?.stop()

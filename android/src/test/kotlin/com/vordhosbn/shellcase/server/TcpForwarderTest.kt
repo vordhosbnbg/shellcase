@@ -64,6 +64,30 @@ class TcpForwarderTest {
         }
     }
 
+    @Test fun reportsRefusedLoopbackConnectionToHealthMonitor() {
+        // Reserve a port without listening, so connecting must fail.
+        Socket().use { target ->
+            target.bind(InetSocketAddress(local, 0))
+            val bound = CompletableFuture<InetSocketAddress>()
+            val failed = CompletableFuture<Unit>()
+            TcpForwarder(InetSocketAddress(alternate, 0), target.localSocketAddress as InetSocketAddress) {
+                failed.complete(Unit)
+            }.use { forwarder ->
+                thread(isDaemon = true) {
+                    try {
+                        forwarder.serve { bound.complete(it) }
+                    } catch (e: SocketException) {
+                        bound.completeExceptionally(e)
+                    }
+                }
+                Socket().use { client ->
+                    client.connect(bound.get(3, TimeUnit.SECONDS))
+                    failed.get(3, TimeUnit.SECONDS)
+                }
+            }
+        }
+    }
+
     @Test fun refusesWildcardAndNonLoopbackTargetsAndNeverFallsBackOnConflict() {
         val loopback = InetSocketAddress(local, 0)
         val wildcard = InetSocketAddress(0)

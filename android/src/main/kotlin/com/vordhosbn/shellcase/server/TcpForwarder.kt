@@ -9,7 +9,8 @@ import kotlin.concurrent.thread
 /** One TCP listener for both T3 HTTP and WebSocket traffic. No protocol or credential parsing. */
 internal class TcpForwarder(
     private val listen: InetSocketAddress,
-    private val target: InetSocketAddress
+    private val target: InetSocketAddress,
+    private val onConnectFailure: () -> Unit = {}
 ) : AutoCloseable {
     private var listener: ServerSocket? = null
     private val clients = mutableSetOf<Connection>()
@@ -61,7 +62,7 @@ internal class TcpForwarder(
                 thread(name = "T3 direct upload") { pump(client, server) }
                 pump(server, client)
             } catch (_: IOException) {
-                // Refused loopback connection or shutdown while connecting.
+                if (!server.isConnected && !server.isClosed) onConnectFailure()
             } finally {
                 close()
                 synchronized(this@TcpForwarder) { clients.remove(this) }

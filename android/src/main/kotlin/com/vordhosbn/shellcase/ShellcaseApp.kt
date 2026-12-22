@@ -1,6 +1,8 @@
 package com.vordhosbn.shellcase
 
+import android.app.Activity
 import android.app.Application
+import android.os.Bundle
 import android.content.Context
 import com.vordhosbn.shellcase.access.AccessHost
 import com.vordhosbn.shellcase.bluetooth.BluetoothHost
@@ -15,6 +17,28 @@ import com.vordhosbn.shellcase.usb.UsbHost
 import com.vordhosbn.shellcase.wifi.WifiHost
 
 class ShellcaseApp : Application() {
+    override fun onCreate() {
+        super.onCreate()
+        // Count visible activities so opening Camera or Microphone keeps foreground checks.
+        registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
+            private var started = 0
+
+            override fun onActivityStarted(activity: Activity) {
+                if (++started == 1) HostService.health.setVisible(true)
+            }
+
+            override fun onActivityStopped(activity: Activity) {
+                if (--started == 0) HostService.health.setVisible(false)
+            }
+
+            override fun onActivityCreated(activity: Activity, state: Bundle?) = Unit
+            override fun onActivityResumed(activity: Activity) = Unit
+            override fun onActivityPaused(activity: Activity) = Unit
+            override fun onActivitySaveInstanceState(activity: Activity, state: Bundle) = Unit
+            override fun onActivityDestroyed(activity: Activity) = Unit
+        })
+    }
+
     // One set of attachment grants across activities and the running T3 service.
     internal val usb by lazy { UsbHost(this) }
     internal val bluetooth by lazy { BluetoothHost(this) }

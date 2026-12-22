@@ -10,8 +10,10 @@ import android.os.SystemClock
 import com.vordhosbn.shellcase.runtime.CortexRuntime
 import com.vordhosbn.shellcase.runtime.NetworkDns
 import com.vordhosbn.shellcase.server.ConnectStatus
+import com.vordhosbn.shellcase.server.HealthMonitor
 import com.vordhosbn.shellcase.server.SharingNetworks
 import com.vordhosbn.shellcase.server.T3Server
+import java.util.concurrent.Executors
 import kotlin.concurrent.thread
 
 class HostService : Service() {
@@ -19,7 +21,18 @@ class HostService : Service() {
         const val RESTART = "restart"
         private const val CHANNEL = "runtime"
         private val main = Handler(Looper.getMainLooper())
-        val sessions = HostSessions()
+        private val worker = Executors.newSingleThreadExecutor { Thread(it, "T3 health") }
+        internal val health = HealthMonitor(
+            now = SystemClock::uptimeMillis,
+            postAt = { task, time -> main.postAtTime(task, time) },
+            remove = { main.removeCallbacks(it) }
+        ) { complete ->
+            worker.execute {
+                val result = T3Server.probe()
+                main.post { complete(result) }
+            }
+        }
+        val sessions = HostSessions(health::stop)
 
         fun launch(context: Context, job: Job, input: String = "") {
             context.startForegroundService(Intent(context, HostService::class.java)
@@ -95,6 +108,7 @@ class HostService : Service() {
             if (sessions.check === session) {
                 sessions.cancelCheck()
                 sessions.connect.checked(null, false, SystemClock.elapsedRealtime(), "Status check timed out.")
+                health.connectionFailed()
                 settle()
             }
         }, 45_000)
@@ -111,6 +125,9 @@ class HostService : Service() {
 
     private fun finishJob(session: Session, result: String, status: ConnectStatus?) {
         session.finish(result)
+        if (session.job.requiresOnline && !session.cancelled && session.exitCode != 0) {
+            health.connectionFailed()
+        }
         when (session.job) {
             Job.SERVE -> {
                 stopWatching()
@@ -125,6 +142,7 @@ class HostService : Service() {
                         0 -> "The T3 status command returned an unexpected response."
                         else -> "The T3 status command exited with code $code."
                     }
+                    if (status == null || (status.linked && status.reachable == false)) health.connectionFailed()
                     sessions.connect.checked(status, sessions.server?.online == true, SystemClock.elapsedRealtime(), diagnostic)
                 }
             }
@@ -148,21 +166,19 @@ class HostService : Service() {
         if (!session.canStop) {
             main.post { if (sessions.task === session && !session.done) notifyState() }
         }
-        if (session.job == Job.SERVE) thread(name = "T3 health") {
-            T3Server.monitor({ session.active }) { health ->
-                main.post {
-                    if (sessions.server === session && session.active) {
-                        session.updateHealth(health)
-                        sessions.connect.requestCheck()
-                        if (!session.online) stopWatching()
-                        else if (networks == null) {
-                            networks = SharingNetworks(getSystemService(ConnectivityManager::class.java),
-                                main, ::sharingChanged)
-                            sessions.sharing = networks?.sharing
-                        }
-                        notifyState()
-                    }
+        if (session.job == Job.SERVE) main.post {
+            if (sessions.server !== session || !session.active) return@post
+            health.start { state ->
+                if (sessions.server !== session || !session.active) return@start
+                session.updateHealth(state)
+                sessions.connect.requestCheck()
+                if (!session.online) stopWatching()
+                else if (networks == null) {
+                    networks = SharingNetworks(getSystemService(ConnectivityManager::class.java),
+                        main, ::sharingChanged, health::connectionFailed)
+                    sessions.sharing = networks?.sharing
                 }
+                notifyState()
             }
         }
     }
