@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.4.0 - 2026-12-22
+
 - Added **On demand** sharing. The Access tab shows which grants are ready and which are in use. The microphone, GPS and cellular listener now stop between requests.
 - Added `shellcase-access request FEATURE` to ask for approval on the phone. For supported features, allow one data command or 15 minutes. Microphone requests default to levels only.
 - Moved device sharing to **Access**. See active grants from any tab, stop them individually or together and check sharing with `shellcase-access status`. Open the dashboard with `shellcase-open access`. **Tools** now includes a shortcut to Ubuntu diagnostics.
