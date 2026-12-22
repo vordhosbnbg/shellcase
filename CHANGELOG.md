@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Added **Tools → NFC** and `shellcase-nfc` to identify tags, read NDEF records and monitor taps. Writing a text or URL record and sending protocol commands require confirmation for the specific tap. Closing the screen stops the reader.
 - Added **Tools → Cellular** and `shellcase-cell` for carrier, signal and cell monitoring. Share nearby cell and SIM details separately. Confirm DNS and HTTPS tests on the phone to compare Wi-Fi and mobile data.
 - Added **Tools → Wi-Fi** and `shellcase-wifi` for link monitoring, network scans and channel summaries. Network details are optional. Requests to choose a network or manage a local hotspot require confirmation on the phone.
 - Added **Tools → Bluetooth** and `shellcase-bt`. One opt-in enables discovery, Classic serial streams and BLE GATT services, reads and notifications for all paired and discovered devices. Access starts off.

@@ -166,7 +166,8 @@ def buildCortexHook = tasks.register('buildCortexHook', Exec) {
     }).withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.dir(clients).withPathSensitivity(PathSensitivity.RELATIVE)
     outputs.files(hook, hookAssets.get().file('shellcase-usb'), hookAssets.get().file('shellcase-bt'),
-        hookAssets.get().file('shellcase-wifi'), hookAssets.get().file('shellcase-cell'))
+        hookAssets.get().file('shellcase-wifi'), hookAssets.get().file('shellcase-cell'),
+        hookAssets.get().file('shellcase-nfc'))
     commandLine 'bash', script, ndk.asFile, ubuntuAssets.get().asFile, hook, clients
 }
 tasks.named('preBuild') { dependsOn runtimeSources, buildCortexHook, hostAssets, compileVectors }

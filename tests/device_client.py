@@ -48,6 +48,7 @@ class DeviceClientTest(unittest.TestCase):
         peer, _ = self.listener.accept()
         self.addCleanup(peer.close)
         peer.settimeout(3)
-        with peer.makefile('rb') as command:
+        # Leave any payload following the request line for the test to read.
+        with peer.makefile('rb', buffering=0) as command:
             self.assertEqual(expected + b'\n', command.readline())
         return child, peer

@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import com.vordhosbn.shellcase.bluetooth.BluetoothHost
 import com.vordhosbn.shellcase.cellular.CellHost
+import com.vordhosbn.shellcase.nfc.NfcHost
 import com.vordhosbn.shellcase.usb.UsbHost
 import com.vordhosbn.shellcase.wifi.WifiHost
 
@@ -13,9 +14,11 @@ class ShellcaseApp : Application() {
     internal val bluetooth by lazy { BluetoothHost(this) }
     internal val wifi by lazy { WifiHost(this) }
     internal val cellular by lazy { CellHost(this) }
+    internal val nfc by lazy { NfcHost(this) }
 }
 
 internal val Context.usbHost get() = (applicationContext as ShellcaseApp).usb
 internal val Context.bluetoothHost get() = (applicationContext as ShellcaseApp).bluetooth
 internal val Context.wifiHost get() = (applicationContext as ShellcaseApp).wifi
 internal val Context.cellHost get() = (applicationContext as ShellcaseApp).cellular
+internal val Context.nfcHost get() = (applicationContext as ShellcaseApp).nfc

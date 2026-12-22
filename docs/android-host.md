@@ -180,6 +180,27 @@ Open **Tools → Cellular → Enable access** to share basic diagnostics with al
 
 **Turn off access** ends monitoring, discards pending requests and test results, and clears both sharing options. Android permissions stay unchanged. The bridge offers no band locking, baseband commands or raw radio access.
 
+### NFC
+
+1. Open **Tools → NFC → Start reader**. Keep the phone unlocked and this screen visible. All Ubuntu processes and connected agents can read the IDs and contents of tags presented during this session.
+2. From a connected T3 session, run `shellcase-nfc read` and tap an NFC tag against the phone. The command returns JSON. Text and URI records are decoded when recognized. Tags can contain untrusted text and links. Shellcase never opens them automatically.
+3. Tap **Stop reader** when finished. Closing the sheet or leaving the app also ends the session. [Android reader mode](https://developer.android.com/reference/android/nfc/NfcAdapter#enableReaderMode(android.app.Activity,%20android.nfc.NfcAdapter.ReaderCallback,%20int,%20android.os.Bundle)) temporarily suspends card emulation, including contactless payments.
+
+| Ubuntu command | What it does |
+| --- | --- |
+| `shellcase-nfc capabilities` or `shellcase-nfc status` | Check hardware support, Android NFC state and whether the reader is active. Works with the reader off. |
+| `shellcase-nfc scan` | Wait for a new tap. Return a handle, UID if present, technologies and NDEF metadata. |
+| `shellcase-nfc read` | Include the [NDEF](https://developer.android.com/reference/android/nfc/tech/Ndef) message Android read at discovery, with the original payload bytes in hex. Scan and read accept `--timeout 1` through `--timeout 120` in seconds. The default is 30. |
+| `shellcase-nfc monitor --count 5` | Stream one metadata line per discovery. Omit the count to run until interrupted or the reader stops. |
+| `shellcase-nfc write text 'Workshop shelf'` | Replace the entire NDEF message on an already formatted, writable tag with one UTF-8 text record. Shellcase reads the message back to verify it. |
+| `shellcase-nfc write uri 'https://example.org/'` | Write one HTTP or HTTPS URI record. Omit the value to read text or a URL from standard input. |
+| `shellcase-nfc transceive TECH HEX` | Exchange a single protocol message using `isodep`, `nfca`, `nfcb`, `nfcf` or `nfcv` as supported by the [tag](https://developer.android.com/develop/connectivity/nfc/advanced-nfc). Each command opens and closes its own connection. |
+| `shellcase-nfc settings` | Request Android NFC settings. Confirm on the phone within 60 seconds. |
+
+**Writes and protocol commands** wait for the next tap by default. To use the last tag while it is still in place, append `--tag HANDLE` using the handle returned by a scan. Review the payload on the phone and confirm within 60 seconds of the request. Keep the tag still until the command finishes. A new discovery invalidates the previous handle, even for the same [UID](https://developer.android.com/reference/android/nfc/Tag#getId()). The payload limit is 4,096 bytes. The device or tag may impose a smaller limit.
+
+Only send commands you understand to tags you control. Protocol commands can cause permanent changes. If a write is interrupted, read the tag again before retrying. Shellcase does not offer tag formatting, permanent locking or card emulation.
+
 ## Integration boundary
 
 - [Gradle](../android/build.gradle) compiles the runtime, PTY, document path helper and native libraries from the [upstream Cortex 1.30.11 submodule](https://github.com/ssfuisu/cortex/tree/v1.30.11). Keeping the original Java packages preserves JNI lookup. Upstream's terminal activity, updater and tab lifecycle stay outside the APK.
@@ -209,6 +230,7 @@ The [Android host](../android/src/main/kotlin/com/vordhosbn/shellcase) is one Gr
 | [bluetooth](../android/src/main/kotlin/com/vordhosbn/shellcase/bluetooth) | Check Android permissions and app-wide Bluetooth access, run discovery and serve Classic serial and BLE requests from [shellcase-bt](../android/src/main/c/shellcase-bt.c). |
 | [wifi](../android/src/main/kotlin/com/vordhosbn/shellcase/wifi) | Serve link samples and scans to [shellcase-wifi](../android/src/main/c/shellcase-wifi.c), queue phone confirmations and own the local hotspot reservation. |
 | [cellular](../android/src/main/kotlin/com/vordhosbn/shellcase/cellular) | Report Android telephony measurements to [shellcase-cell](../android/src/main/c/shellcase-cell.c) and run phone-approved connectivity tests on individual networks. |
+| [nfc](../android/src/main/kotlin/com/vordhosbn/shellcase/nfc) | Manage foreground tag discovery, NDEF records and per-tap approvals for [shellcase-nfc](../android/src/main/c/shellcase-nfc.c). |
 | [ui](../android/src/main/kotlin/com/vordhosbn/shellcase/ui) | Render the Host, Connect and Tools tabs, Ubuntu status and the task console. |
 
 When you tap the play icon on **Host**, [MainActivity](../android/src/main/kotlin/com/vordhosbn/shellcase/MainActivity.kt) sends a job to [HostService](../android/src/main/kotlin/com/vordhosbn/shellcase/HostService.kt). The service starts a [foreground notification](https://developer.android.com/develop/background-work/services/fgs/launch) and runs [HostRunner](../android/src/main/kotlin/com/vordhosbn/shellcase/HostRunner.kt) on a worker thread. The runner prepares Ubuntu and opens a terminal with the command defined by the T3 integration. The [launcher](../android/src/main/assets/shellcase) sets the physical home and working directory. [host.sh](../android/src/main/assets/host.sh) starts T3 directly or through the [Codex compatibility helper](../scripts/cortex-runtime.py) when Codex is installed. The host manages `~/provider.mjs`, `~/shellcase`, `~/host.sh`, `~/cortex-login.py` and `~/cortex-runtime.py`. Put personal scripts elsewhere.
@@ -231,6 +253,12 @@ An isolated Linux network test ran T3 behind Shellcase's Kotlin forwarder with s
 ./gradlew :android:assembleDebug :android:testDebugUnitTest :android:lintDebug
 SHELLCASE_TEST_T3="$(command -v t3)" SHELLCASE_TEST_CODEX="$(command -v codex)" python3 -m unittest discover -s tests
 ```
+
+### NFC on Android 16 · 22 December 2026
+
+The S22 Ultra kept its T3 Connect pairing after the signed update. The Ubuntu command lab could read NFC capabilities and status with the reader off. Scanning, reading and monitoring were denied. A running Ubuntu monitor exited cleanly when the reader stopped. Android recorded reader mode stopping when the NFC sheet closed, when the app went into the background and when **Stop reader** was tapped. Returning to the app left the reader off.
+
+Local tests cover command framing, text decoding, repeated taps, expired or declined approvals and cancellation during I/O. Reading, writing and protocol exchanges with a physical tag have not been tested.
 
 ### Cellular on Android 16 · 22 December 2026
 
