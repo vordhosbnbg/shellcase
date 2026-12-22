@@ -25,7 +25,7 @@ internal class GpsBridge(private val host: GpsHost) {
                 "capabilities" -> return reply(host.capabilities().toString())
                 "settings" -> return reply(host.requestSettings().toString())
             }
-            val receiver = host.receiver ?: throw GpsError("Start sharing in Shellcase > Tools > GPS.")
+            val receiver = host.receiver ?: throw GpsError("Start sharing in Shellcase > Access > GPS.")
             val peer = arrayOf(StructPollfd().apply {
                 fd = client.fileDescriptor
                 events = OsConstants.POLLIN.toShort()
@@ -53,8 +53,8 @@ internal class GpsBridge(private val host: GpsHost) {
             val reason = when (e) {
                 is GpsError -> e.message
                 is IllegalArgumentException -> "Invalid GPS command."
-                is SecurityException -> "Check precise location access in Shellcase > Tools > GPS."
-                else -> "GPS unavailable. Check Shellcase > Tools > GPS."
+                is SecurityException -> "Check precise location access in Shellcase > Access > GPS."
+                else -> "GPS unavailable. Check Shellcase > Access > GPS."
             }
             if (!started) client.outputStream.write("ERR $reason\n".toByteArray())
         }

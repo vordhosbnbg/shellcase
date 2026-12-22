@@ -116,7 +116,7 @@ internal class CameraHost(private val context: Context) {
                 out.write("OK\n$metadata\n".toByteArray())
                 return
             }
-            val source = session ?: throw CameraError("Start sharing in Shellcase > Tools > Camera.")
+            val source = session ?: throw CameraError("Start sharing in Shellcase > Access > Camera.")
             if (!granted) throw CameraError("Camera permission required.")
             if (!sending.compareAndSet(false, true)) throw CameraError("Another capture is in progress.")
             try {
@@ -144,7 +144,7 @@ internal class CameraHost(private val context: Context) {
             val reason = when (e) {
                 is CameraError -> e.message
                 is IllegalArgumentException -> "Invalid camera command. Check shellcase-camera --help."
-                else -> "Camera unavailable. Check Shellcase > Tools > Camera."
+                else -> "Camera unavailable. Check Shellcase > Access > Camera."
             }
             if (!started) out.writeBytes("ERR $reason\n")
         }

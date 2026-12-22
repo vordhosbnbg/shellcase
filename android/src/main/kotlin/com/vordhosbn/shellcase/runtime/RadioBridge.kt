@@ -66,7 +66,7 @@ internal fun serveRadio(
             is RadioError -> e.message
             is SecurityException -> "Android denied access. Check permissions and keep Shellcase in the foreground."
             is IllegalArgumentException -> "Invalid $label command."
-            else -> "$label unavailable. Check Tools > $label."
+            else -> "$label unavailable. Check Access > $label."
         }
         if (!started) client.outputStream.write("ERR $message\n".toByteArray())
     } catch (_: ErrnoException) {

@@ -172,7 +172,7 @@ internal class CellHost(private val context: Context) {
 
     private fun sims(): JSONObject {
         val token = access.sims
-        if (!canReadSims) throw RadioError("Share subscriptions in Shellcase > Tools > Cellular.")
+        if (!canReadSims) throw RadioError("Share subscriptions in Shellcase > Access > Cellular.")
         val active = activeId
         val rows = JSONArray()
         for (sim in subscriptions?.activeSubscriptionInfoList.orEmpty()) {
@@ -208,7 +208,7 @@ internal class CellHost(private val context: Context) {
     }
 
     private fun cells(cached: Boolean, servingOnly: Boolean): JSONArray {
-        val token = access.details ?: throw RadioError("Share cell details in Shellcase > Tools > Cellular.")
+        val token = access.details ?: throw RadioError("Share cell details in Shellcase > Access > Cellular.")
         if (!canReadCells) throw RadioError("Enable precise location and turn on Android Location.")
         val records = if (cached) phone?.allCellInfo.orEmpty() else update(manager(activeId), token)
         val rows = JSONArray()
@@ -239,7 +239,7 @@ internal class CellHost(private val context: Context) {
                 val action = CellAction.entries.single { it.command == op }
                 access.request(action)
                 JSONObject().put("pending", op)
-                    .put("next", "Confirm in Shellcase > Tools > Cellular within 60 seconds.")
+                    .put("next", "Confirm in Shellcase > Access > Cellular within 60 seconds.")
             }
         }
         if (access.session !== session) throw RadioError("Cellular access ended.")

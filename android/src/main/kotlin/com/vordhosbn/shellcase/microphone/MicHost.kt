@@ -134,8 +134,8 @@ internal class MicHost(private val context: Context) {
                 out.write("OK\n$metadata\n".toByteArray())
                 return
             }
-            val engine = session ?: throw MicError("Start sharing in Shellcase > Tools > Microphone.")
-            if (!available(engine)) throw MicError("Microphone not ready. Check Shellcase > Tools > Microphone.")
+            val engine = session ?: throw MicError("Start sharing in Shellcase > Access > Microphone.")
+            if (!available(engine)) throw MicError("Microphone not ready. Check Shellcase > Access > Microphone.")
             engine.feed.send(command, out) { available(engine) }
         } catch (e: MicError) {
             out.write("ERR ${e.message}\n".toByteArray())

@@ -36,8 +36,9 @@ internal class CellSheet(activity: Activity) : Sheets(activity) {
         val pending: CellRequest?, val test: CellTest?
     )
 
-    fun refresh(force: Boolean): String {
-        if (!host.supported || host.socket == null) return "Cellular unavailable"
+    fun refresh(force: Boolean) {
+        if (rows == null) return
+        if (!host.supported || host.socket == null) return
         val now = SystemClock.elapsedRealtime()
         if (force || now >= nextRefresh) {
             nextRefresh = now + 1000
@@ -49,16 +50,6 @@ internal class CellSheet(activity: Activity) : Sheets(activity) {
             if (force || last != state) rows?.let { render(it, state) }
             signal?.let { it.text = runCatching { host.summary() }.getOrDefault("Signal unavailable") }
             last = state
-        }
-        val state = last ?: return "Access off"
-        return when {
-            !state.enabled -> "Access off"
-            state.pending != null -> "Confirmation needed"
-            state.test?.state == "running" -> "Testing connections…"
-            state.details && state.sims -> "Cell and SIM details"
-            state.details -> "Cell details"
-            state.sims -> "SIM details"
-            else -> "Basic access"
         }
     }
 

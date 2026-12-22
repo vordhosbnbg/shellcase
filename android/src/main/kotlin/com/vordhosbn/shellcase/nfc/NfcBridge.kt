@@ -28,7 +28,7 @@ internal class NfcBridge(private val host: NfcHost) {
                 "status" -> return reply(host.status())
                 "settings" -> return reply(host.requestSettings())
             }
-            val session = host.session ?: throw NfcError("Start the reader in Shellcase > Tools > NFC.")
+            val session = host.session ?: throw NfcError("Start the reader in Shellcase > Access > NFC.")
             val peer = arrayOf(StructPollfd().apply {
                 fd = client.fileDescriptor
                 events = OsConstants.POLLIN.toShort()
@@ -68,7 +68,7 @@ internal class NfcBridge(private val host: NfcHost) {
                 is IllegalArgumentException, is java.nio.charset.CharacterCodingException -> "Invalid NFC command or payload."
                 is SecurityException -> "Android denied NFC access or the tag left the reader."
                 is IOException, is FormatException -> "NFC I/O failed. Check the tag before retrying."
-                else -> "NFC unavailable. Check Tools > NFC."
+                else -> "NFC unavailable. Check Access > NFC."
             }
             if (!started) client.outputStream.write("ERR $message\n".toByteArray())
         }

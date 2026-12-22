@@ -36,8 +36,9 @@ internal class WifiSheet(activity: Activity) : Sheets(activity) {
         val error: String?, val request: WifiRequest?
     )
 
-    fun refresh(force: Boolean): String {
-        if (!host.supported || host.socket == null) return "Wi-Fi unavailable"
+    fun refresh(force: Boolean) {
+        if (rows == null) return
+        if (!host.supported || host.socket == null) return
         val now = SystemClock.elapsedRealtime()
         if (force || now >= nextRefresh) {
             nextRefresh = now + 1000
@@ -49,13 +50,6 @@ internal class WifiSheet(activity: Activity) : Sheets(activity) {
             if (force || state != last) rows?.let { render(it, state) }
             link?.let { it.text = runCatching { host.linkSummary() }.getOrDefault("Link unavailable") }
             last = state
-        }
-        return when {
-            last?.enabled != true -> "Access off"
-            last?.request != null -> "Confirmation needed"
-            last?.hotspot == "on" -> "Local hotspot on"
-            last?.location == true -> "Link and network details"
-            else -> "Link status only"
         }
     }
 

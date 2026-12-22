@@ -8,7 +8,7 @@ static void usage(FILE *out) {
                  "       shellcase-mic record --duration SEC [--rate HZ] [--channels 1|2]\n"
                  "       shellcase-mic stream [--duration SEC] [--rate HZ] [--channels 1|2]\n"
                  "       shellcase-mic levels [--duration SEC] [--interval MS] [--json]\n"
-                 "Select the input, format and sharing in Tools > Microphone. Rate and channels\n"
+                 "Select the input, format and sharing in Access > Microphone. Rate and channels\n"
                  "must match the phone. Record writes WAV, stream writes raw signed 16-bit LE PCM.\n"
                  "Duration is 1-3600 seconds. Levels use 100-5000 ms in steps of 100 (default 100).\n"
                  "Stream and levels run until interrupted if no duration is given.\n");

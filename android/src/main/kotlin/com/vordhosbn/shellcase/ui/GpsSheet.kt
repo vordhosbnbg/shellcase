@@ -34,8 +34,9 @@ internal class GpsSheet(activity: Activity) : Sheets(activity) {
         val error: String?, val settings: GpsHost.SettingsRequest?
     )
 
-    fun refresh(force: Boolean): String {
-        if (!host.supported || host.socket == null) return "GPS unavailable"
+    fun refresh(force: Boolean) {
+        if (rows == null) return
+        if (!host.supported || host.socket == null) return
         val session = host.receiver?.session
         val pending = host.pendingSettings()
         rows?.let { container ->
@@ -50,13 +51,6 @@ internal class GpsSheet(activity: Activity) : Sheets(activity) {
                 val detail = "$fix$satellites"
                 if (summary?.text != detail) summary?.text = detail
             }
-        }
-        return when {
-            pending != null -> "Confirmation needed"
-            host.pendingStart != null -> "Starting…"
-            session?.mode == GpsMode.BACKGROUND -> "Sharing in background"
-            session != null -> "Sharing while open"
-            else -> "Sharing off"
         }
     }
 

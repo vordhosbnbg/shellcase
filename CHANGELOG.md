@@ -2,16 +2,17 @@
 
 ## Unreleased
 
-- Added **Tools → Microphone** and `shellcase-mic` for local preview, levels-only monitoring, WAV recording and live PCM streams. Choose an input and auto-stop timer, then share while open or in the background.
-- Added **Tools → Camera** and `shellcase-camera` for lens discovery, local preview, JPEG and DNG photos, and manual capture settings. Share one camera while open or start background sharing on the phone.
+- Moved device sharing to **Access**. See active grants from any tab, stop them individually or together and check sharing with `shellcase-access status`. Open the dashboard with `shellcase-open access`. **Tools** now includes a shortcut to Ubuntu diagnostics.
+- Added **Access → Microphone** and `shellcase-mic` for local preview, levels-only monitoring, WAV recording and live PCM streams. Choose an input and auto-stop timer, then share while open or in the background.
+- Added **Access → Camera** and `shellcase-camera` for lens discovery, local preview, JPEG and DNG photos, and manual capture settings. Share one camera while open or start background sharing on the phone.
 - Added `shellcase-open` to navigate to a Shellcase screen or request it through a notification. Opening a screen never grants access.
-- Added **Tools → Sensors** and `shellcase-sensors` for live previews and multi-sensor recording in JSON, NDJSON or CSV. Choose foreground or background sharing, with separate opt-ins for steps and experimental vendor sensors.
-- Added **Tools → GPS** and `shellcase-gps` for fresh fixes, satellite status, NMEA and supported GNSS streams. Share while the GPS screen is open or start background sharing with a separate stop notification. Sharing starts off.
-- Added **Tools → NFC** and `shellcase-nfc` to identify tags, read NDEF records and monitor taps. Writing a text or URL record and sending protocol commands require confirmation for the specific tap. Closing the screen stops the reader.
-- Added **Tools → Cellular** and `shellcase-cell` for carrier, signal and cell monitoring. Share nearby cell and SIM details separately. Confirm DNS and HTTPS tests on the phone to compare Wi-Fi and mobile data.
-- Added **Tools → Wi-Fi** and `shellcase-wifi` for link monitoring, network scans and channel summaries. Network details are optional. Requests to choose a network or manage a local hotspot require confirmation on the phone.
-- Added **Tools → Bluetooth** and `shellcase-bt`. One opt-in enables discovery, Classic serial streams and BLE GATT services, reads and notifications for all paired and discovered devices. Access starts off.
-- Share individual USB peripherals with Ubuntu in **Tools → USB devices**. Use `shellcase-usb` to list devices, read descriptors, stream serial data or pass an approved USB handle to a compatible program.
+- Added **Access → Sensors** and `shellcase-sensors` for live previews and multi-sensor recording in JSON, NDJSON or CSV. Choose foreground or background sharing, with separate opt-ins for steps and experimental vendor sensors.
+- Added **Access → GPS** and `shellcase-gps` for fresh fixes, satellite status, NMEA and supported GNSS streams. Share while the GPS screen is open or start background sharing with a separate stop notification. Sharing starts off.
+- Added **Access → NFC** and `shellcase-nfc` to identify tags, read NDEF records and monitor taps. Writing a text or URL record and sending protocol commands require confirmation for the specific tap. Closing the screen stops the reader.
+- Added **Access → Cellular** and `shellcase-cell` for carrier, signal and cell monitoring. Share nearby cell and SIM details separately. Confirm DNS and HTTPS tests on the phone to compare Wi-Fi and mobile data.
+- Added **Access → Wi-Fi** and `shellcase-wifi` for link monitoring, network scans and channel summaries. Network details are optional. Requests to choose a network or manage a local hotspot require confirmation on the phone.
+- Added **Access → Bluetooth** and `shellcase-bt`. One opt-in enables discovery, Classic serial streams and BLE GATT services, reads and notifications for all paired and discovered devices. Access starts off.
+- Share individual USB peripherals with Ubuntu in **Access → USB devices**. Use `shellcase-usb` to list devices, read descriptors, stream serial data or pass an approved USB handle to a compatible program.
 - Switched to upstream Cortex 1.30.11. Antigravity 1.6.0 keeps Bash support, and existing Ubuntu installations update in place.
 - Tap **Ubuntu** on **Host** to see the installed distribution, storage usage, network settings and Android directory access. Run diagnostics for Bash, package tools, workspace permissions and DNS even when T3 is stopped.
 

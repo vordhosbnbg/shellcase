@@ -39,8 +39,9 @@ internal class SensorSheet(activity: Activity) : Sheets(activity) {
 
     private data class State(val session: SensorSession?, val starting: Boolean, val error: String?)
 
-    fun refresh(force: Boolean): String {
-        if (host.entries.isEmpty() || host.socket == null) return "Sensors unavailable"
+    fun refresh(force: Boolean) {
+        if (rows == null) return
+        if (host.entries.isEmpty() || host.socket == null) return
         val state = State(host.session, host.starting, host.error)
         rows?.let { container ->
             if (force || state != last) {
@@ -49,12 +50,6 @@ internal class SensorSheet(activity: Activity) : Sheets(activity) {
                 last = state
             }
             updatePreview()
-        }
-        return when {
-            state.starting -> "Starting…"
-            state.session == null -> "Sharing off"
-            state.session.background -> "Sharing in background"
-            else -> "Sharing while open"
         }
     }
 

@@ -169,7 +169,8 @@ def buildCortexHook = tasks.register('buildCortexHook', Exec) {
         hookAssets.get().file('shellcase-wifi'), hookAssets.get().file('shellcase-cell'),
         hookAssets.get().file('shellcase-nfc'), hookAssets.get().file('shellcase-gps'),
         hookAssets.get().file('shellcase-sensors'), hookAssets.get().file('shellcase-camera'),
-        hookAssets.get().file('shellcase-mic'), hookAssets.get().file('shellcase-open'))
+        hookAssets.get().file('shellcase-mic'), hookAssets.get().file('shellcase-access'),
+        hookAssets.get().file('shellcase-open'))
     commandLine 'bash', script, ndk.asFile, ubuntuAssets.get().asFile, hook, clients
 }
 tasks.named('preBuild') { dependsOn runtimeSources, buildCortexHook, hostAssets, compileVectors }

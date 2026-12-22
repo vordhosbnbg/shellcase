@@ -62,7 +62,7 @@ internal class BluetoothBridge(private val context: Context, private val host: B
         } catch (e: Exception) {
             if (!started) {
                 val reason = when (e) {
-                    is SecurityException -> "Bluetooth permission denied. Check Tools > Bluetooth."
+                    is SecurityException -> "Bluetooth permission denied. Check Access > Bluetooth."
                     is IllegalStateException, is IllegalArgumentException -> e.message
                     else -> "Bluetooth connection failed. Check range, pairing and service support."
                 }

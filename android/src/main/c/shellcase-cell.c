@@ -7,7 +7,7 @@ static void usage(FILE *out) {
                  "       shellcase-cell cells [--cached]\n"
                  "       shellcase-cell monitor [--interval SECONDS] [--count SAMPLES]\n"
                  "       shellcase-cell test [cellular|wifi|both|status]\n"
-                 "Enable access in Tools > Cellular. JSON output, one sample per line.\n"
+                 "Enable access in Access > Cellular. JSON output, one sample per line.\n"
                  "Monitor samples cached measurements every 2 seconds (1-60) until stopped or count (1-3600).\n"
                  "Cells and SIMs have separate controls. Confirm settings and tests on the phone.\n"
                  "Test defaults to both networks. Read results with test status.\n");

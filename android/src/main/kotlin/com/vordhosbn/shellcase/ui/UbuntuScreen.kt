@@ -15,7 +15,7 @@ import com.vordhosbn.shellcase.tools.UbuntuInfo
 import com.vordhosbn.shellcase.tools.UbuntuMonitor
 import com.vordhosbn.shellcase.tools.UbuntuStorage
 
-/** A Host detail page. Ubuntu readiness and the server's Online indicator are independent. */
+/** Ubuntu details and the diagnostics sheet shared with Tools. */
 internal class UbuntuScreen(
     activity: Activity, back: () -> Unit, private val update: () -> Unit
 ) : Sheets(activity) {
@@ -59,7 +59,6 @@ internal class UbuntuScreen(
             R.drawable.ic_arrow, !state.checking) { networking(state) }
         body.item(R.drawable.ic_phone, "Android paths", "Directory access from Ubuntu",
             R.drawable.ic_arrow, info != null && !state.checking) { info?.let { paths(it) } }
-        results?.showDiagnostics(state)
     }
 
     private fun LinearLayout.hero(state: UbuntuMonitor.State) {
@@ -158,8 +157,19 @@ internal class UbuntuScreen(
         }
     }
 
-    private fun diagnostics() {
-        sheet("Diagnostics", R.drawable.ic_pulse, onDismiss = { results = null }) {
+    private var lastCheck: UbuntuMonitor.State? = null
+
+    fun refreshDiagnostics() {
+        val container = results ?: return
+        val current = monitor.state
+        if (lastCheck != current) {
+            lastCheck = current
+            container.showDiagnostics(current)
+        }
+    }
+
+    fun diagnostics() {
+        sheet("Diagnostics", R.drawable.ic_pulse, onDismiss = { results = null; lastCheck = null }) {
             results = add(column())
             runChecks()
         }
@@ -167,6 +177,7 @@ internal class UbuntuScreen(
 
     private fun runChecks() {
         monitor.checkGuest(true)
+        lastCheck = null
         // Show the pending state now, even when two identical results arrive between UI ticks.
         update()
     }

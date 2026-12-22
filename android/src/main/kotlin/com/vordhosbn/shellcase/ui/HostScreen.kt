@@ -1,7 +1,6 @@
 package com.vordhosbn.shellcase.ui
 
 import android.app.Activity
-import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.InsetDrawable
@@ -15,10 +14,7 @@ import com.vordhosbn.shellcase.HostSessions
 import com.vordhosbn.shellcase.Job
 import com.vordhosbn.shellcase.R
 import com.vordhosbn.shellcase.Session
-import com.vordhosbn.shellcase.camera.CameraActivity
-import com.vordhosbn.shellcase.cameraHost
-import com.vordhosbn.shellcase.micHost
-import com.vordhosbn.shellcase.microphone.MicActivity
+import com.vordhosbn.shellcase.access.AccessSnapshot
 import com.vordhosbn.shellcase.navigation.Destination
 import com.vordhosbn.shellcase.server.DirectRoute
 import com.vordhosbn.shellcase.server.DirectSharing
@@ -27,16 +23,14 @@ import com.vordhosbn.shellcase.tools.AndroidAccess
 import com.vordhosbn.shellcase.tools.UbuntuMonitor
 import com.vordhosbn.shellcase.workspace.Workspace
 
-class HostScreen(
+internal class HostScreen(
     activity: Activity,
     private val sessions: HostSessions,
     private val workspace: Workspace,
     private val ubuntuReady: () -> Boolean,
     private val launch: (Job, String) -> Unit,
-    initialPage: Int
+    initialPage: Destination
 ) : Widgets(activity) {
-    private companion object { const val UBUNTU = 3 }
-
     private val body = column()
     private val tabs = row()
     private val scroll = ScrollView(activity)
@@ -51,26 +45,18 @@ class HostScreen(
     private val connect = ConnectCard(activity, sessions, launch, console)
     private val header = row()
     private val ubuntu = UbuntuScreen(activity, { back() }, { refresh() })
-    private val usb = UsbSheet(activity)
-    private val bluetooth = BluetoothSheet(activity)
-    private val wifi = WifiSheet(activity)
-    private val cellular = CellSheet(activity)
-    private val nfc = NfcSheet(activity)
-    private val gps = GpsSheet(activity)
-    private val sensors = SensorSheet(activity)
+    private val access = AccessScreen(activity, dialogs) { refresh(true) }
     private var lastState: State? = null
     var page = initialPage
         private set
-    val showingUbuntu get() = page == UBUNTU
+    val showingUbuntu get() = page == Destination.UBUNTU
     var onUbuntuChanged: (Boolean) -> Unit = {}
 
     private data class State(
-        val page: Int, val status: String?, val running: Boolean, val online: Boolean,
+        val page: Destination, val status: String?, val running: Boolean, val online: Boolean,
         val task: Session?, val busy: Boolean, val filesAllowed: Boolean,
         val sharing: DirectSharing.State?, val connect: ConnectCard.Model?,
-        val ubuntu: UbuntuMonitor.State?, val usb: String?, val bluetooth: String?, val wifi: String?,
-        val cellular: String?, val nfc: String?, val gps: String?, val sensors: String?, val camera: String?,
-        val mic: String?
+        val ubuntu: UbuntuMonitor.State?, val access: AccessSnapshot?, val activeCount: Int
     )
 
     val root = column()
@@ -106,9 +92,9 @@ class HostScreen(
         root.add(tabs)
     }
 
-    private fun navigate(destination: Int) {
+    private fun navigate(destination: Destination) {
         if (showingUbuntu) ubuntu.stop()
-        val changed = showingUbuntu != (destination == UBUNTU)
+        val changed = showingUbuntu != (destination == Destination.UBUNTU)
         page = destination
         if (changed) onUbuntuChanged(showingUbuntu)
         refresh()
@@ -117,84 +103,47 @@ class HostScreen(
 
     internal fun open(target: Destination) {
         dismiss()
-        when (target) {
-            Destination.HOST -> navigate(0)
-            Destination.CONNECT -> navigate(1)
-            Destination.UBUNTU -> navigate(UBUNTU)
-            else -> navigate(2)
-        }
-        when (target) {
-            Destination.FILES -> if (AndroidAccess.supportsSharedFiles) dialogs.sharedFiles(AndroidAccess.sharedFilesAllowed)
-            Destination.USB -> usb.show()
-            Destination.BLUETOOTH -> bluetooth.show()
-            Destination.WIFI -> wifi.show()
-            Destination.CELLULAR -> cellular.show()
-            Destination.NFC -> nfc.show()
-            Destination.GPS -> gps.show()
-            Destination.SENSORS -> sensors.show()
-            Destination.CAMERA -> camera()
-            Destination.MICROPHONE -> microphone()
-            else -> Unit
-        }
+        navigate(target.page)
+        if (target.page == Destination.ACCESS) access.open(target)
     }
-
-    private fun microphone() = activity.startActivity(Intent(activity, MicActivity::class.java))
-    private fun camera() = activity.startActivity(Intent(activity, CameraActivity::class.java))
 
     fun back(): Boolean {
         if (!showingUbuntu) return false
-        navigate(0)
+        navigate(Destination.HOST)
         return true
     }
 
     fun pause() {
-        nfc.pause()
-        gps.pause()
-        sensors.pause()
-        if (showingUbuntu) ubuntu.stop()
+        access.pause()
+        if (showingUbuntu || page == Destination.TOOLS) ubuntu.stop()
     }
 
     fun refresh(force: Boolean = false) {
         if (showingUbuntu && (force || lastState?.page != page)) ubuntu.monitor.refresh()
-        val card = connect.refresh(page == 1, force || lastState?.page != page,
-            page == 1 && T3Server.distribution.installed(workspace))
+        val card = connect.refresh(page == Destination.CONNECT, force || lastState?.page != page,
+            page == Destination.CONNECT && T3Server.distribution.installed(workspace))
+        val dashboard = if (page == Destination.ACCESS) access.refresh(force || lastState?.page != page) else null
         val state = State(page, sessions.server?.status, sessions.running, sessions.server?.online == true,
             sessions.task, sessions.busy, AndroidAccess.sharedFilesAllowed, sessions.sharing?.state, card,
             if (showingUbuntu) ubuntu.monitor.state else null,
-            if (page == 2) usb.refresh(force || lastState?.page != page) else null,
-            if (page == 2) bluetooth.refresh(force || lastState?.page != page) else null,
-            if (page == 2) wifi.refresh(force || lastState?.page != page) else null,
-            if (page == 2) cellular.refresh(force || lastState?.page != page) else null,
-            if (page == 2) nfc.refresh(force || lastState?.page != page) else null,
-            if (page == 2) gps.refresh(force || lastState?.page != page) else null,
-            if (page == 2) sensors.refresh(force || lastState?.page != page) else null,
-            if (page == 2) activity.cameraHost.summary else null,
-            if (page == 2) activity.micHost.summary else null)
+            dashboard, dashboard?.active?.size ?: access.activeCount)
         if (force || state != lastState) {
-            if (state.page != lastState?.page) renderNavigation()
+            if (state.page != lastState?.page || state.activeCount != lastState?.activeCount)
+                renderNavigation(state.activeCount)
             lastState = state
             render(state)
         }
+        ubuntu.refreshDiagnostics()
         console.refresh()
     }
 
     fun permissionResult(requestCode: Int) {
-        bluetooth.permissionResult(requestCode)
-        wifi.permissionResult(requestCode)
-        cellular.permissionResult(requestCode)
-        gps.permissionResult(requestCode)
-        sensors.permissionResult(requestCode)
+        access.permissionResult(requestCode)
     }
 
     fun dismiss() {
         ubuntu.stop()
-        usb.dismiss()
-        bluetooth.dismiss()
-        wifi.dismiss()
-        cellular.dismiss()
-        nfc.dismiss()
-        gps.dismiss()
-        sensors.dismiss()
+        access.dismiss()
         dialogs.dismiss()
         harnesses.dismiss()
         console.dismiss()
@@ -203,21 +152,27 @@ class HostScreen(
 
     private fun start(job: Job) = launch(job, "")
 
-    private fun renderNavigation() {
+    private fun renderNavigation(activeCount: Int) {
         header.visibility = if (showingUbuntu) View.GONE else View.VISIBLE
         ubuntu.header.visibility = if (showingUbuntu) View.VISIBLE else View.GONE
-        val selected = if (showingUbuntu) 0 else page
+        val selected = if (showingUbuntu) Destination.HOST else page
         tabs.removeAllViews()
-        listOf("Host" to R.drawable.ic_server, "Connect" to R.drawable.ic_link,
-            "Tools" to R.drawable.ic_terminal).forEachIndexed { index, (text, glyph) ->
-            val color = if (index == selected) accent else muted
+        listOf(Destination.HOST to R.drawable.ic_server, Destination.CONNECT to R.drawable.ic_link,
+            Destination.ACCESS to R.drawable.ic_lock, Destination.TOOLS to R.drawable.ic_terminal
+        ).forEach { (target, glyph) ->
+            val color = if (target == selected) accent else muted
+            val badge = target == Destination.ACCESS && activeCount > 0
             tabs.add(column(), weight = 1f).apply {
                 gravity = Gravity.CENTER
                 setPadding(0, dp(12), 0, dp(10))
-                addView(icon(glyph, 24, color), dp(24), dp(24))
-                add(label(text, 12, color), 5).gravity = Gravity.CENTER
-                isSelected = index == selected
-                control(text) { navigate(index) }
+                add(FrameLayout(activity), width = dp(42)).apply {
+                    addView(icon(glyph, 24, color), FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
+                    if (badge) addView(View(activity).apply { background = activity.getDrawable(R.drawable.ic_online) },
+                        FrameLayout.LayoutParams(dp(20), dp(20), Gravity.TOP or Gravity.END))
+                }
+                add(label(target.title, 12, color), 5).gravity = Gravity.CENTER
+                isSelected = target == selected
+                control(if (badge) "Access, $activeCount active" else target.title) { navigate(target) }
             }
         }
     }
@@ -230,6 +185,7 @@ class HostScreen(
             else InsetDrawable(shape(Color.BLACK, 8, muted), dotDiameter)
         body.removeAllViews()
         state.ubuntu?.let { return ubuntu.render(body, it, state.filesAllowed) }
+        state.access?.let { return access.render(body, it) }
         state.task?.takeUnless { it.job == Job.LINK || it.job == Job.LOGOUT }?.let { task ->
             body.item(if (state.busy) R.drawable.ic_terminal else R.drawable.ic_history,
                 task.job.title, if (state.busy) "In progress" else "Last result", R.drawable.ic_arrow) {
@@ -238,9 +194,10 @@ class HostScreen(
             body.add(View(activity), 14)
         }
         when (page) {
-            0 -> hostPage(state)
-            1 -> connectPage(state)
-            2 -> toolsPage(state)
+            Destination.HOST -> hostPage(state)
+            Destination.CONNECT -> connectPage(state)
+            Destination.TOOLS -> toolsPage(state)
+            else -> Unit
         }
     }
 
@@ -336,7 +293,7 @@ class HostScreen(
         body.section("ENVIRONMENT")
         if (ready) {
             body.item(R.drawable.ic_ubuntu, "Ubuntu", "Cortex ${BuildConfig.CORTEX_VERSION} · ARM64", R.drawable.ic_arrow,
-                description = "Ubuntu details, Cortex ${BuildConfig.CORTEX_VERSION}, ARM64") { navigate(UBUNTU) }
+                description = "Ubuntu details, Cortex ${BuildConfig.CORTEX_VERSION}, ARM64") { navigate(Destination.UBUNTU) }
             val path = workspace.projects.canonicalPath
             body.item(R.drawable.ic_folder, "Workspace", "~/.shellcase/workspace", R.drawable.ic_copy,
                 description = "Copy full workspace path, $path") { copy("workspace path", path) }
@@ -438,25 +395,9 @@ class HostScreen(
         }.apply {
             if (ready) copyBar("~/.shellcase/workspace", "workspace path", workspace.projects.canonicalPath)
         }
-        body.section("ACCESS")
-        val supported = AndroidAccess.supportsSharedFiles
-        val description = when {
-            !supported -> "Requires Android 11 or later"
-            state.filesAllowed -> "All files access allowed"
-            else -> "All files access off"
-        }
-        body.item(R.drawable.ic_folder, "Shared files", description, R.drawable.ic_external, supported) {
-            dialogs.sharedFiles(state.filesAllowed)
-        }
-        body.item(R.drawable.ic_usb, "USB devices", state.usb, R.drawable.ic_arrow) { usb.show() }
-        body.item(R.drawable.ic_bluetooth, "Bluetooth", state.bluetooth, R.drawable.ic_arrow) { bluetooth.show() }
-        body.item(R.drawable.ic_wifi, "Wi-Fi", state.wifi, R.drawable.ic_arrow) { wifi.show() }
-        body.item(R.drawable.ic_cellular, "Cellular", state.cellular, R.drawable.ic_arrow) { cellular.show() }
-        body.item(R.drawable.ic_nfc, "NFC", state.nfc, R.drawable.ic_arrow) { nfc.show() }
-        body.item(R.drawable.ic_gps, "GPS", state.gps, R.drawable.ic_arrow) { gps.show() }
-        body.item(R.drawable.ic_pulse, "Sensors", state.sensors, R.drawable.ic_arrow) { sensors.show() }
-        body.item(R.drawable.ic_camera, "Camera", state.camera, R.drawable.ic_arrow) { camera() }
-        body.item(R.drawable.ic_mic, "Microphone", state.mic, R.drawable.ic_arrow) { microphone() }
+        body.section("WORKSPACE")
+        body.item(R.drawable.ic_pulse, "Run diagnostics", "Bash, packages, workspace and DNS",
+            R.drawable.ic_arrow, ready && !state.busy) { ubuntu.diagnostics() }
         body.item(R.drawable.ic_document, "Agent notes", "AGENTS.md", R.drawable.ic_arrow,
             ready && !state.busy) { dialogs.guide() }
 

@@ -7,7 +7,7 @@ static void usage(FILE *out) {
                  "       shellcase-gps fix | satellites [--timeout SECONDS]\n"
                  "       shellcase-gps monitor [--interval SECONDS] [--count N] [--timeout SECONDS]\n"
                  "       shellcase-gps nmea | raw | navigation [--count N] [--timeout SECONDS]\n"
-                 "Start sharing on the phone in Tools > GPS. Only the phone can enable GPS access.\n"
+                 "Start sharing on the phone in Access > GPS. Only the phone can enable GPS access.\n"
                  "Timeout for the first sample: 1-300 seconds (default 60). Monitor interval: 1-60 seconds.\n"
                  "Streams run until stopped or count (1-3600). JSON lines except for plain NMEA sentences.\n");
     exit(out == stdout ? 0 : 2);

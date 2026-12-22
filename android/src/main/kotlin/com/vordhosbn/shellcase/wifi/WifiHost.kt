@@ -129,7 +129,7 @@ internal class WifiHost(private val context: Context) {
         if (action == WifiAction.STOP && !hotspot.busy) throw RadioError("No Shellcase hotspot is running.")
         val pending = access.queue(action)
         return JSONObject().put("pending", pending.action.command)
-            .put("next", "Confirm in Shellcase > Tools > Wi-Fi within 60 seconds. No change has been made.")
+            .put("next", "Confirm in Shellcase > Access > Wi-Fi within 60 seconds. No change has been made.")
     }
 
     fun hotspotStatus(): JSONObject {
@@ -140,7 +140,7 @@ internal class WifiHost(private val context: Context) {
 
     private fun requireDetails(): Any {
         access.requireSession()
-        val grant = access.details ?: throw RadioError("Share network details in Shellcase > Tools > Wi-Fi.")
+        val grant = access.details ?: throw RadioError("Share network details in Shellcase > Access > Wi-Fi.")
         if (!precise || !locationEnabled) throw RadioError("Enable precise location for Shellcase and turn on Android Location.")
         return grant
     }

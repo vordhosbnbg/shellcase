@@ -2,6 +2,7 @@ package com.vordhosbn.shellcase.runtime
 
 import android.content.Context
 import android.os.Build
+import com.vordhosbn.shellcase.accessHost
 import com.vordhosbn.shellcase.bluetoothHost
 import com.vordhosbn.shellcase.cameraHost
 import com.vordhosbn.shellcase.cellHost
@@ -58,6 +59,7 @@ class CortexRuntime(private val context: Context) {
         workspace.installCommand("shellcase-sensors", context.assets::open)
         workspace.installCommand("shellcase-camera", context.assets::open)
         workspace.installCommand("shellcase-mic", context.assets::open)
+        workspace.installCommand("shellcase-access", context.assets::open)
         workspace.installCommand("shellcase-open", context.assets::open)
     }
 
@@ -88,6 +90,7 @@ class CortexRuntime(private val context: Context) {
         context.sensorHost.socket?.let { env.add("SHELLCASE_SENSORS_SOCKET=$it") }
         context.cameraHost.socket?.let { env.add("SHELLCASE_CAMERA_SOCKET=$it") }
         context.micHost.socket?.let { env.add("SHELLCASE_MIC_SOCKET=$it") }
+        context.accessHost.socket?.let { env.add("SHELLCASE_ACCESS_SOCKET=$it") }
         context.screenRequests.socket?.let { env.add("SHELLCASE_SCREEN_SOCKET=$it") }
         // Cortex's emulator test settings for ARM binaries under Intel translation.
         if (Build.SUPPORTED_ABIS.first() == "x86_64") {

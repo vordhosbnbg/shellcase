@@ -76,7 +76,7 @@ internal class GpsHost(private val context: Context) {
         if (pendingSettings() != null) throw GpsError("Location settings request already pending.")
         settings = SettingsRequest(SystemClock.elapsedRealtime() + 60_000)
         return JSONObject().put("pending", "settings")
-            .put("next", "Confirm in Shellcase > Tools > GPS within 60 seconds.")
+            .put("next", "Confirm in Shellcase > Access > GPS within 60 seconds.")
     }
 
     @Synchronized fun consume(request: SettingsRequest): Boolean {

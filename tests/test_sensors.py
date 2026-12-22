@@ -39,7 +39,7 @@ class SensorCommandTest(DeviceClientTest):
 
     def test_denial_stays_out_of_recording(self):
         child, peer = self.request(b'monitor 50 0 0 30 csv pressure', 'monitor', 'pressure', '--format', 'csv')
-        peer.sendall(b'ERR Start sharing in Shellcase > Tools > Sensors.\n')
+        peer.sendall(b'ERR Start sharing in Shellcase > Access > Sensors.\n')
         peer.close()
         out, err = child.communicate(timeout=3)
         self.assertFalse(out)

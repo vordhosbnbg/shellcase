@@ -8,7 +8,7 @@ static void usage(FILE *out) {
                  "       shellcase-camera capture CAMERA [--format jpeg|dng] [--size WIDTHxHEIGHT]\n"
                  "           [--zoom RATIO] [--iso ISO --exposure-ms MS] [--focus DIOPTERS]\n"
                  "           [--wb auto|daylight|cloudy|shade|incandescent|fluorescent]\n"
-                 "Choose a camera and start sharing in Tools > Camera. Use shellcase-open camera to request it.\n"
+                 "Choose a camera and start sharing in Access > Camera. Use shellcase-open camera to request it.\n"
                  "Redirect binary output to a file or pipe. The phone sets the default format and size.\n");
     exit(out == stdout ? 0 : 2);
 }

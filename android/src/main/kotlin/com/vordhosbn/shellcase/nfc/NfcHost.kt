@@ -45,7 +45,7 @@ internal class NfcHost(context: Context) {
         if (pendingSettings() != null) throw NfcError("NFC settings request already pending.")
         settings = SettingsRequest(SystemClock.elapsedRealtime() + 60_000)
         return JSONObject().put("pending", "settings")
-            .put("next", "Confirm in Shellcase > Tools > NFC within 60 seconds.")
+            .put("next", "Confirm in Shellcase > Access > NFC within 60 seconds.")
     }
 
     @Synchronized fun consume(request: SettingsRequest): Boolean {
@@ -71,6 +71,11 @@ internal class NfcHost(context: Context) {
 
     fun stop(activity: Activity) {
         if (owner !== activity) return
+        stop()
+    }
+
+    fun stop() {
+        val activity = owner ?: return
         session?.close()
         session = null
         owner = null

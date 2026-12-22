@@ -26,7 +26,7 @@ internal class SensorBridge(private val host: SensorHost) {
                 "list" -> return reply(JSONArray(host.entries.values.map { it.info() }).toString() + "\n")
                 "info" -> return reply(host.entry(command.ids.single()).info().toString() + "\n")
             }
-            val session = host.session ?: throw SensorError("Start sharing in Shellcase > Tools > Sensors.")
+            val session = host.session ?: throw SensorError("Start sharing in Shellcase > Access > Sensors.")
             val entries = command.ids.map(host::entry)
             val steps = entries.any { it.group == SensorGroup.STEPS }
             val peer = arrayOf(StructPollfd().apply {
@@ -70,8 +70,8 @@ internal class SensorBridge(private val host: SensorHost) {
             val reason = when (e) {
                 is SensorError -> e.message
                 is IllegalArgumentException -> "Invalid sensor command."
-                is SecurityException -> "Android denied this sensor. Check access in Shellcase > Tools > Sensors."
-                else -> "Sensor unavailable. Check Shellcase > Tools > Sensors."
+                is SecurityException -> "Android denied this sensor. Check access in Shellcase > Access > Sensors."
+                else -> "Sensor unavailable. Check Shellcase > Access > Sensors."
             }
             if (!started) client.outputStream.write("ERR $reason\n".toByteArray())
         }

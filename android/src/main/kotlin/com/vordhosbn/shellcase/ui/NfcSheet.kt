@@ -28,8 +28,9 @@ internal class NfcSheet(activity: Activity) : Sheets(activity) {
         val outcome: String?, val settings: NfcHost.SettingsRequest?
     )
 
-    fun refresh(force: Boolean): String {
-        if (!host.supported || host.socket == null) return "NFC unavailable"
+    fun refresh(force: Boolean) {
+        if (rows == null) return
+        if (!host.supported || host.socket == null) return
         val settings = host.pendingSettings()
         rows?.let { container ->
             val enabled = host.enabled
@@ -40,11 +41,6 @@ internal class NfcSheet(activity: Activity) : Sheets(activity) {
                 request?.approved == true, reader?.outcome, settings)
             if (force || state != last) render(container, state)
             last = state
-        }
-        return when {
-            settings != null -> "Confirmation needed"
-            host.session != null -> "Reader active"
-            else -> "Reader off"
         }
     }
 

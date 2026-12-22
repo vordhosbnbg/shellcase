@@ -113,6 +113,13 @@ internal class UsbHost(private val context: Context) {
         attached.values.firstOrNull { it.access.info.id == id }?.access?.stop()
     }
 
+    @Synchronized fun sharing() = attached.values.any { it.access.info.shared }
+    @Synchronized fun pending() = attached.values.any { it.access.info.access == UsbInfo.Access.PENDING }
+
+    @Synchronized fun stopAll() {
+        attached.values.forEach { it.access.stop() }
+    }
+
     private fun open(device: UsbDevice) = manager.openDevice(device) ?: error("Android could not open this device.")
 
     @Synchronized fun export(id: Int, send: (Int) -> Unit) {

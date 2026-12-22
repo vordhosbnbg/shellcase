@@ -10,7 +10,7 @@ static void usage(FILE *out) {
                  "       shellcase-nfc monitor [--count TAPS]\n"
                  "       shellcase-nfc write text|uri [VALUE] [--tag HANDLE]\n"
                  "       shellcase-nfc transceive isodep|nfca|nfcb|nfcf|nfcv HEX [--tag HANDLE]\n"
-                 "Start the reader in Tools > NFC and keep it open. JSON output, one line per tap.\n"
+                 "Start the reader in Access > NFC and keep it open. JSON output, one line per tap.\n"
                  "Scan/read wait for a new tap (1-120 seconds, default 30). Monitor until stopped\n"
                  "or count (1-3600). Write accepts UTF-8 text or an HTTP(S) URL (stdin if omitted).\n"
                  "Writes and protocol commands need confirmation on the phone within 60 seconds.\n"

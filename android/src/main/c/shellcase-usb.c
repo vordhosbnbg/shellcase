@@ -7,7 +7,7 @@ static void usage(FILE *out) {
                  "       shellcase-usb probe ID\n"
                  "       shellcase-usb exec ID -- PROGRAM [ARG ...]\n"
                  "       shellcase-usb serial ID [--port N] [--baud RATE]\n"
-                 "Share a device in Tools > USB devices. Probe reads its device descriptor.\n"
+                 "Share a device in Access > USB devices. Probe reads its device descriptor.\n"
                  "Exec passes the open descriptor as SHELLCASE_USB_FD.\n"
                  "Serial streams stdin/stdout at 115200 8N1 on port 0 by default.\n"
                  "After stdin EOF it waits one second for a reply.\n");

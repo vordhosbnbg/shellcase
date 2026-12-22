@@ -26,7 +26,7 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         val runtime = CortexRuntime(this)
         screen = HostScreen(this, HostService.sessions, runtime.workspace, { runtime.ready },
-            ::start, savedInstanceState?.getInt("page") ?: 0)
+            ::start, savedInstanceState?.getString("screen")?.let(Destination::parse)?.page ?: Destination.HOST)
         if (Build.VERSION.SDK_INT >= 33) {
             val callback = android.window.OnBackInvokedCallback { screen.back() }
             screen.onUbuntuChanged = { visible ->
@@ -56,7 +56,7 @@ class MainActivity : Activity() {
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
-        outState.putInt("page", screen.page)
+        outState.putString("screen", screen.page.key)
         super.onSaveInstanceState(outState)
     }
 

@@ -25,7 +25,8 @@ internal class BluetoothSheet(activity: Activity) : Sheets(activity) {
     private var nextRefresh = 0L
     private var denied = false
 
-    fun refresh(force: Boolean): String {
+    fun refresh(force: Boolean) {
+        if (rows == null) return
         val now = SystemClock.elapsedRealtime()
         if (force || now >= nextRefresh) {
             nextRefresh = now + 1000
@@ -35,7 +36,6 @@ internal class BluetoothSheet(activity: Activity) : Sheets(activity) {
                 rows?.let { render(it, state) }
             }
         }
-        return last?.summary() ?: "Bluetooth unavailable"
     }
 
     fun show() {

@@ -41,7 +41,7 @@ class BluetoothCommandTest(DeviceClientTest):
 
     def test_denial_and_malformed_requests(self):
         child, peer = self.request(b'serial 1', 'serial', '1')
-        peer.sendall(b'ERR Enable access in Shellcase > Tools > Bluetooth.\n')
+        peer.sendall(b'ERR Enable access in Shellcase > Access > Bluetooth.\n')
         peer.close()
         out, err = child.communicate(timeout=3)
         self.assertEqual((1, b''), (child.returncode, out))

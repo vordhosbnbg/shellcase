@@ -31,7 +31,7 @@ class WifiCommandTest(DeviceClientTest):
 
     def test_denial(self):
         child, peer = self.request(b'scan', 'scan')
-        peer.sendall(b'ERR Share network details in Shellcase > Tools > Wi-Fi.\n')
+        peer.sendall(b'ERR Share network details in Shellcase > Access > Wi-Fi.\n')
         peer.close()
         out, err = child.communicate(timeout=3)
         self.assertEqual((1, b''), (child.returncode, out))

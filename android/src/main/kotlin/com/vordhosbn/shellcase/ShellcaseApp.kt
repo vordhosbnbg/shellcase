@@ -2,6 +2,7 @@ package com.vordhosbn.shellcase
 
 import android.app.Application
 import android.content.Context
+import com.vordhosbn.shellcase.access.AccessHost
 import com.vordhosbn.shellcase.bluetooth.BluetoothHost
 import com.vordhosbn.shellcase.camera.CameraHost
 import com.vordhosbn.shellcase.cellular.CellHost
@@ -25,6 +26,7 @@ class ShellcaseApp : Application() {
     internal val camera by lazy { CameraHost(this) }
     internal val mic by lazy { MicHost(this) }
     internal val screens by lazy { ScreenRequests(this) }
+    internal val access by lazy { AccessHost(this) }
 }
 
 internal val Context.usbHost get() = (applicationContext as ShellcaseApp).usb
@@ -37,3 +39,4 @@ internal val Context.sensorHost get() = (applicationContext as ShellcaseApp).sen
 internal val Context.cameraHost get() = (applicationContext as ShellcaseApp).camera
 internal val Context.micHost get() = (applicationContext as ShellcaseApp).mic
 internal val Context.screenRequests get() = (applicationContext as ShellcaseApp).screens
+internal val Context.accessHost get() = (applicationContext as ShellcaseApp).access

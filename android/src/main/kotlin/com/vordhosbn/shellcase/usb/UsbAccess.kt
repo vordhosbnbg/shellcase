@@ -38,7 +38,7 @@ internal class UsbAccess(info: UsbInfo) {
     }
 
     fun checkAvailable() {
-        check(info.shared) { "Share device ${info.id} in Shellcase > Tools > USB devices first." }
+        check(info.shared) { "Share device ${info.id} in Shellcase > Access > USB devices first." }
         check(serial == null) { "A serial session is already using this device." }
     }
 

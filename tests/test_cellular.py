@@ -30,7 +30,7 @@ class CellularCommandTest(DeviceClientTest):
 
     def test_denial(self):
         child, peer = self.request(b'cells cached', 'cells', '--cached')
-        peer.sendall(b'ERR Share cell details in Shellcase > Tools > Cellular.\n')
+        peer.sendall(b'ERR Share cell details in Shellcase > Access > Cellular.\n')
         peer.close()
         out, err = child.communicate(timeout=3)
         self.assertEqual((1, b''), (child.returncode, out))

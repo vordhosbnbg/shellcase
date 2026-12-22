@@ -71,8 +71,8 @@ internal class SensorSession(
         if (!open) throw SensorError("Sensor sharing ended.")
         for (entry in entries) {
             if (!options.permits(entry.group)) throw SensorError(when (entry.group) {
-                SensorGroup.STEPS -> "Enable steps in Shellcase > Tools > Sensors."
-                SensorGroup.VENDOR -> "Enable experimental vendor access in Shellcase > Tools > Sensors."
+                SensorGroup.STEPS -> "Enable steps in Shellcase > Access > Sensors."
+                SensorGroup.VENDOR -> "Enable experimental vendor access in Shellcase > Access > Sensors."
                 else -> "This sensor type is not supported."
             })
         }

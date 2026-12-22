@@ -7,7 +7,7 @@ static void usage(FILE *out) {
                  "       shellcase-sensors read SENSOR [--timeout SECONDS] [--format json|csv]\n"
                  "       shellcase-sensors monitor SENSOR... [--hz HZ] [--count N] [--duration SECONDS]\n"
                  "                                 [--timeout SECONDS] [--format ndjson|json|csv]\n"
-                 "Start sharing on the phone in Tools > Sensors. Use list for sensor IDs.\n"
+                 "Start sharing on the phone in Access > Sensors. Use list for sensor IDs.\n"
                  "Monitor 1-8 sensors. Request 1-1000 Hz (default 50). Count is total events.\n"
                  "Duration: 1-86400 seconds. First-event timeout: 1-300 seconds (default 30).\n"
                  "Monitor defaults to NDJSON. CSV includes a header. Times are ns since boot.\n");

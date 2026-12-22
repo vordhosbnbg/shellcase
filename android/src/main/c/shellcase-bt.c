@@ -8,7 +8,7 @@ static void usage(FILE *out) {
                  "       shellcase-bt services ID\n"
                  "       shellcase-bt read ID [SERVICE_UUID/]CHAR_UUID\n"
                  "       shellcase-bt subscribe ID [SERVICE_UUID/]CHAR_UUID\n"
-                 "Enable access once in Tools > Bluetooth for all paired and discovered devices.\n"
+                 "Enable access once in Access > Bluetooth for all paired and discovered devices.\n"
                  "Serial streams binary stdin/stdout over RFCOMM (default SPP).\n"
                  "BLE reads and notifications print one hexadecimal value per line.\n");
     exit(out == stdout ? 0 : 2);

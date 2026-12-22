@@ -22,9 +22,10 @@
 Shellcase uses [Cortex](https://github.com/ssfuisu/cortex) to run a [T3 Code](https://github.com/pingdotgg/t3code) server in Ubuntu. Connect from your phone or desktop and ask **Codex**, **Claude Code** or **Antigravity** to edit files, install packages and run tests on the phone. Hosted models need internet access.
 
 <p align="center">
-  <a href="docs/screenshots/host.png"><img src="docs/screenshots/host.png" width="31%" alt="Host shows T3 running with Codex, Claude Code and Antigravity installed"></a>
-  <a href="docs/screenshots/connect.png"><img src="docs/screenshots/connect.png" width="31%" alt="Connect shows pairing options for this device, VPN and Wi-Fi, with T3 Connect online"></a>
-  <a href="docs/screenshots/tools.png"><img src="docs/screenshots/tools.png" width="31%" alt="Tools shows the Bash command lab, shared file access, agent notes and installed versions"></a>
+  <a href="docs/screenshots/host.png"><img src="docs/screenshots/host.png" width="24%" alt="Host shows T3 running with Codex, Claude Code and Antigravity installed"></a>
+  <a href="docs/screenshots/connect.png"><img src="docs/screenshots/connect.png" width="24%" alt="Connect shows pairing options for this device, VPN and Wi-Fi, with T3 Connect online"></a>
+  <a href="docs/screenshots/access.png"><img src="docs/screenshots/access.png" width="24%" alt="Access shows active Wi-Fi and cellular sharing with individual and combined stop controls"></a>
+  <a href="docs/screenshots/tools.png"><img src="docs/screenshots/tools.png" width="24%" alt="Tools shows the Bash command lab, diagnostics, agent notes and installed versions"></a>
 </p>
 
 ## Get started
@@ -38,9 +39,11 @@ Install the signed ARM64 APK from the [latest release](https://github.com/vordho
 3. Start T3 on **Host**. When **Online** appears, tap the agent to [sign in](docs/android-host.md#harnesses).
 4. For [direct pairing](docs/android-host.md#direct-pairing), open **Connect**. Keep **This device** for a client on the phone, or choose a trusted Wi-Fi or VPN address and confirm sharing. Tap **Create token** and enter the address and one-time token in T3. Direct connections use plain HTTP.
 
-Run `pwd && uname -m` in **Tools → Run command** to check your workspace and CPU architecture. **Tools** also lets you grant optional access to [shared files](docs/android-host.md#optional-access), [USB devices](docs/android-host.md#usb-devices), [Bluetooth](docs/android-host.md#bluetooth), [Wi-Fi](docs/android-host.md#wi-fi), [cellular diagnostics](docs/android-host.md#cellular), [NFC tags](docs/android-host.md#nfc), [GPS](docs/android-host.md#gps), [sensors](docs/android-host.md#sensors), [cameras](docs/android-host.md#camera) and [microphones](docs/android-host.md#microphone).
+Run `pwd && uname -m` in **Tools → Run command** to check your workspace and CPU architecture. **Tools** also includes Ubuntu diagnostics, agent notes and installed versions.
 
-Agents can [request a screen](docs/android-host.md#screen-requests) with `shellcase-open`. You control sharing on the phone.
+Open [**Access**](docs/android-host.md#optional-access) to review or stop sharing. Choose from shared files, [USB devices](docs/android-host.md#usb-devices), [Bluetooth](docs/android-host.md#bluetooth), [Wi-Fi](docs/android-host.md#wi-fi), [cellular diagnostics](docs/android-host.md#cellular), [NFC tags](docs/android-host.md#nfc), [GPS](docs/android-host.md#gps), [sensors](docs/android-host.md#sensors), [cameras](docs/android-host.md#camera) and [microphones](docs/android-host.md#microphone).
+
+Agents can check `shellcase-access status` and [request a screen](docs/android-host.md#screen-requests) with `shellcase-open`. You control sharing on the phone.
 
 ## Build from source
 

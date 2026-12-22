@@ -13,8 +13,9 @@ internal class UsbSheet(activity: Activity) : Sheets(activity) {
     private var devices: List<UsbInfo>? = null
     private var rows: LinearLayout? = null
 
-    fun refresh(force: Boolean): String {
-        if (!host.supported) return "USB host unavailable"
+    fun refresh(force: Boolean) {
+        if (rows == null) return
+        if (!host.supported) return
         val now = SystemClock.elapsedRealtime()
         if (force || now >= nextRefresh) {
             nextRefresh = now + 1000
@@ -24,16 +25,15 @@ internal class UsbSheet(activity: Activity) : Sheets(activity) {
                 render()
             }
         }
-        val list = devices ?: return "Couldn’t read devices"
-        return if (list.isEmpty()) "No devices connected" else "${list.size} connected · ${list.count { it.shared }} shared"
     }
 
     fun show() {
-        refresh(true)
         sheet("USB devices", R.drawable.ic_usb, onDismiss = { rows = null }) {
             note("Sharing lets all Ubuntu commands and agents read and write to that device. Only share hardware you trust.")
             rows = add(column())
-            render()
+            devices = null
+            refresh(true)
+            if (devices == null) render()
         }
     }
 

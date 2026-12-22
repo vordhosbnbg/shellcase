@@ -36,13 +36,13 @@ internal open class RadioAccess<A>(private val label: String, private val now: (
         }
     }
 
-    fun requireSession() = session ?: throw RadioError("Enable access in Shellcase > Tools > $label.")
+    fun requireSession() = session ?: throw RadioError("Enable access in Shellcase > Access > $label.")
 
     @Synchronized fun pending() = request?.takeIf { it.expires > now() }
 
     @Synchronized fun queue(action: A): RadioRequest<A> {
         requireSession()
-        if (pending() != null) throw RadioError("A request is already pending in Tools > $label.")
+        if (pending() != null) throw RadioError("A request is already pending in Access > $label.")
         return RadioRequest(action, now() + 60_000).also { request = it }
     }
 

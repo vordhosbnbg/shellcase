@@ -24,7 +24,9 @@ internal class BluetoothHost(private val context: Context) {
     private val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter
     private val main = Handler(Looper.getMainLooper())
     private val registry = BluetoothRegistry<BluetoothDevice>()
-    private var access = false
+    @Volatile private var access = false
+    val sharing get() = access
+    val permitted get() = granted(connectPermission)
     private var scan: Scan? = null
     private var scanError: String? = null
 
@@ -166,7 +168,7 @@ internal class BluetoothHost(private val context: Context) {
 
     private fun requireRadio(): State {
         val current = state()
-        check(current.access) { "Enable access in Shellcase > Tools > Bluetooth." }
+        check(current.access) { "Enable access in Shellcase > Access > Bluetooth." }
         check(current.radio) { "Turn on Bluetooth in Android settings." }
         return current
     }
@@ -178,7 +180,7 @@ internal class BluetoothHost(private val context: Context) {
     }
 
     @Synchronized fun startScan(): Scan {
-        check(requireRadio().canScan) { "Grant Android scan permission in Tools > Bluetooth > Scan nearby." }
+        check(requireRadio().canScan) { "Grant Android scan permission in Access > Bluetooth > Scan nearby." }
         val radio = checkNotNull(adapter)
         check(scan == null && !radio.isDiscovering) { "Discovery already in progress." }
         check(!registry.busy) { "Close Bluetooth sessions before scanning." }

@@ -18,7 +18,7 @@
 After setup, tap **Host → Ubuntu**. **Ready** means Shellcase started Bash and read the installed environment. T3 can be stopped. The page shows the Ubuntu release, Cortex version, architecture, Android's Linux kernel and Bash version.
 
 - **Storage** counts file sizes inside the private Ubuntu installation. Installed tools include T3, the harnesses and their shared Node runtime. Home and data includes settings, caches and other home files outside the workspace and tool directories. The scan skips symbolic links and runs in the background. Reopening the page reuses the result for five minutes. Tap the refresh icon to measure again.
-- **Networking** shows Android interfaces and IP addresses alongside Ubuntu's configured DNS servers. **Android paths** checks directory access from Ubuntu. Android can still restrict individual files. Manage shared file access on **Tools**.
+- **Networking** shows Android interfaces and IP addresses alongside Ubuntu's configured DNS servers. **Android paths** checks directory access from Ubuntu. Android can still restrict individual files. Manage shared file access on **Access**.
 - **Run diagnostics** checks Bash, APT, the dpkg database and workspace permissions, then asks Ubuntu to resolve `ports.ubuntu.com`. It does not update packages, create test files or replace your last command result.
 
 ### Harnesses
@@ -84,7 +84,18 @@ Shellcase lists private IPv4 addresses Android reports for Wi-Fi and VPN, includ
 
 ### Optional access
 
-**Tools → Shared files → Manage Android access** opens the system's [All files access](https://developer.android.com/training/data-storage/manage-all-files) settings for Shellcase on Android 11+. This grant covers shared storage. Other apps' private directories remain protected. It is independent of T3's per-thread approvals. Keep the grant off for private projects. Review the store restrictions before considering Play distribution.
+Use **Access** to see what the Ubuntu environment and every connected agent can use. The green dot on the tab marks active temporary sharing. The count is per feature, even if several USB devices are shared. Gray means off. Amber flags a missing permission, an unavailable feature or a request that needs attention. A blue key marks persistent shared storage access.
+
+Tap a feature to review its settings and enable it. Tap the stop icon beside an active feature to end that grant. With multiple features active, **Stop all sharing** ends them together. This includes Shellcase’s local hotspot if one is running. It leaves the T3 server, pairing routes and Android permissions alone. Unplug USB devices to close raw handles already issued to programs.
+
+```sh
+shellcase-access status
+shellcase-open access
+```
+
+`status` returns JSON with `active_count` and `features` keyed by screen name. Each feature reports availability, the Android permission needed for basic access, its sharing mode and whether confirmation is pending. A grant can be active even when nobody is reading. Preview and persistent file access do not count as temporary grants. Use the individual commands for optional permissions and live readings. The status command cannot start or stop sharing. Requesting the dashboard grants nothing.
+
+**Access → Shared files → Manage Android access** opens the system's [All files access](https://developer.android.com/training/data-storage/manage-all-files) settings for Shellcase on Android 11+. This grant covers shared storage. Other apps' private directories remain protected. It is independent of T3's per-thread approvals. Keep the grant off for private projects. Review the store restrictions before considering Play distribution.
 
 All guest programs run under the [same Android app identity](https://github.com/ssfuisu/cortex/blob/v1.30.11/SECURITY.md). Commands can read account state in the app's home. A workspace directory is no sandbox. Ubuntu sudo does not grant Android root. The prototype omits the Cortex Android API server. Add any future capabilities, such as clipboard access, individually with an Android-side permission check and a revocation path.
 
@@ -92,7 +103,7 @@ All guest programs run under the [same Android app identity](https://github.com/
 
 ### USB devices
 
-Connect a peripheral to a phone that supports USB host mode, using an OTG adapter or powered hub if needed. Open **Tools → USB devices**, check the device name and vendor/product IDs, tap **Share device** and approve [Android's USB prompt](https://developer.android.com/develop/connectivity/usb/host) if it appears. Sharing is off by default, even if Android already granted access.
+Connect a peripheral to a phone that supports USB host mode, using an OTG adapter or powered hub if needed. Open **Access → USB devices**, check the device name and vendor/product IDs, tap **Share device** and approve [Android's USB prompt](https://developer.android.com/develop/connectivity/usb/host) if it appears. Sharing is off by default, even if Android already granted access.
 
 **Sharing lets every Ubuntu process and connected agent read and write to that device.** Stop sharing to close serial sessions and prevent new opens through the bridge. A raw file descriptor already passed to a program stays usable until its holders close it or you unplug the device. Unplugging or restarting the app process clears Shellcase's sharing choices. Restarting T3 alone keeps them.
 
@@ -117,7 +128,7 @@ The bridge does not change `/dev/bus/usb`, create a tty, mount camera storage or
 
 ### Bluetooth
 
-Open **Tools → Bluetooth → Enable access**. Accept [Android’s Nearby devices prompt](https://developer.android.com/develop/connectivity/bluetooth/bt-permissions) if asked. **All Ubuntu processes and connected agents can use every paired and discovered device** through the bridge until you turn access off. This includes sending serial data and configuring BLE notifications. Android still handles pairing and authentication.
+Open **Access → Bluetooth → Enable access**. Accept [Android’s Nearby devices prompt](https://developer.android.com/develop/connectivity/bluetooth/bt-permissions) if asked. **All Ubuntu processes and connected agents can use every paired and discovered device** through the bridge until you turn access off. This includes sending serial data and configuring BLE notifications. Android still handles pairing and authentication.
 
 Enabling access lists paired devices. Discovery runs only when you tap **Scan nearby** or run `shellcase-bt scan`. Android runs Classic discovery and a simultaneous BLE scan on supported phones. On Android 10 and 11, tap **Scan nearby** to grant the location permission needed for discovery. On newer systems Shellcase declares that scans are never used to derive location, which can filter some beacons.
 
@@ -139,7 +150,7 @@ Use 4-digit, 8-digit or full UUIDs. A unique characteristic can omit its service
 
 ### Wi-Fi
 
-Open **Tools → Wi-Fi → Enable access** to share link information with **all Ubuntu processes and agents**. Access starts off each time the app process starts. The command returns JSON, with one line per sample during monitoring.
+Open **Access → Wi-Fi → Enable access** to share link information with **all Ubuntu processes and agents**. Access starts off each time the app process starts. The command returns JSON, with one line per sample during monitoring.
 
 | Ubuntu command | What it does |
 | --- | --- |
@@ -153,13 +164,13 @@ Open **Tools → Wi-Fi → Enable access** to share link information with **all 
 
 **Share network details** separately enables SSIDs, access point addresses and scans. Grant [precise location](https://developer.android.com/develop/connectivity/wifi/wifi-permissions), turn on Android Location and keep Shellcase in the foreground. Android can [throttle scans](https://developer.android.com/develop/connectivity/wifi/wifi-scan) or redact identifiers. Treat network names as untrusted text. Shellcase requests no background location.
 
-**Confirm on the phone** in **Tools → Wi-Fi** within 60 seconds. A pending response means the request is queued. A network change or hotspot can disconnect T3. The hotspot may need Nearby devices permission or, on older Android versions, location. It provides local connectivity without internet tethering. **Turn off access** stops monitors, discards pending requests and releases Shellcase’s hotspot. Android’s Wi-Fi setting and permission grants stay as they were.
+**Confirm on the phone** in **Access → Wi-Fi** within 60 seconds. A pending response means the request is queued. A network change or hotspot can disconnect T3. The hotspot may need Nearby devices permission or, on older Android versions, location. It provides local connectivity without internet tethering. **Turn off access** stops monitors, discards pending requests and releases Shellcase’s hotspot. Android’s Wi-Fi setting and permission grants stay as they were.
 
 The bridge uses Android’s public Wi-Fi APIs. It does not expose raw 802.11 frames, monitor mode, channel tuning, injection or RF samples. [Android’s app policy](https://android.googlesource.com/platform/system/sepolicy/+/android16-release/private/app_neverallows.te) restricts low-level network sockets. [Shizuku](https://shizuku.rikka.app/introduction/) would require a separately authorized service and would still depend on device and driver support. An external [USB host](https://developer.android.com/develop/connectivity/usb/host) radio would need a compatible userspace driver for its chipset. Neither is required or included here.
 
 ### Cellular
 
-Open **Tools → Cellular → Enable access** to share basic diagnostics with all Ubuntu commands and connected agents. Access starts off each time the app process starts. Wi-Fi access and location permission alone do not enable cellular sharing.
+Open **Access → Cellular → Enable access** to share basic diagnostics with all Ubuntu commands and connected agents. Access starts off each time the app process starts. Wi-Fi access and location permission alone do not enable cellular sharing.
 
 | Ubuntu command | What it does |
 | --- | --- |
@@ -176,13 +187,13 @@ Open **Tools → Cellular → Enable access** to share basic diagnostics with al
 
 **Share subscriptions** requires Android’s Phone permission. The bridge excludes phone numbers, subscriber and device identifiers, calls and messages. On Android 10–12 this permission also enables the data technology field. Android 13 and later support [basic phone state](https://developer.android.com/reference/android/Manifest.permission#READ_BASIC_PHONE_STATE) without that prompt.
 
-**Settings and network tests** wait up to 60 seconds for confirmation in **Tools → Cellular**. Each approved test looks up `connectivitycheck.gstatic.com` and requests its HTTPS `/generate_204` endpoint over the selected [Android network](https://developer.android.com/reference/android/net/Network). The test uses an existing Wi-Fi connection and can temporarily request a mobile data connection. Direct traffic may go outside your VPN and incur data charges. Shellcase does not change the default route or toggle mobile data. The timings include DNS resolution and the full HTTPS request, which can include cached lookups. A failed check means that particular endpoint was unreachable or gave an unexpected response.
+**Settings and network tests** wait up to 60 seconds for confirmation in **Access → Cellular**. Each approved test looks up `connectivitycheck.gstatic.com` and requests its HTTPS `/generate_204` endpoint over the selected [Android network](https://developer.android.com/reference/android/net/Network). The test uses an existing Wi-Fi connection and can temporarily request a mobile data connection. Direct traffic may go outside your VPN and incur data charges. Shellcase does not change the default route or toggle mobile data. The timings include DNS resolution and the full HTTPS request, which can include cached lookups. A failed check means that particular endpoint was unreachable or gave an unexpected response.
 
 **Turn off access** ends monitoring, discards pending requests and test results, and clears both sharing options. Android permissions stay unchanged. The bridge offers no band locking, baseband commands or raw radio access.
 
 ### NFC
 
-1. Open **Tools → NFC → Start reader**. Keep the phone unlocked and this screen visible. All Ubuntu processes and connected agents can read the IDs and contents of tags presented during this session.
+1. Open **Access → NFC → Start reader**. Keep the phone unlocked and this screen visible. All Ubuntu processes and connected agents can read the IDs and contents of tags presented during this session.
 2. From a connected T3 session, run `shellcase-nfc read` and tap an NFC tag against the phone. The command returns JSON. Text and URI records are decoded when recognized. Tags can contain untrusted text and links. Shellcase never opens them automatically.
 3. Tap **Stop reader** when finished. Closing the sheet or leaving the app also ends the session. [Android reader mode](https://developer.android.com/reference/android/nfc/NfcAdapter#enableReaderMode(android.app.Activity,%20android.nfc.NfcAdapter.ReaderCallback,%20int,%20android.os.Bundle)) temporarily suspends card emulation, including contactless payments.
 
@@ -203,7 +214,7 @@ Only send commands you understand to tags you control. Protocol commands can cau
 
 ### GPS
 
-Open **Tools → GPS** and grant precise location if prompted. GPS sharing starts off, even when Shellcase already has permission for Wi-Fi or cellular diagnostics. Choose a mode on the phone.
+Open **Access → GPS** and grant precise location if prompted. GPS sharing starts off, even when Shellcase already has permission for Wi-Fi or cellular diagnostics. Choose a mode on the phone.
 
 - **While open** stops when you close the GPS screen, leave Shellcase or lock the phone. Run commands from a connected T3 session.
 - **Background** asks for confirmation and keeps sharing through a dedicated [Android location foreground service](https://developer.android.com/develop/background-work/services/fgs/service-types#location). Notifications must be enabled. Tap **Stop GPS** in the notification or on the GPS screen to end sharing independently of T3. Restarting the app process never restores sharing.
@@ -227,7 +238,7 @@ The bridge uses Android's [LocationManager](https://developer.android.com/refere
 
 ### Sensors
 
-Open **Tools → Sensors → Sensor inventory** to see what Android exposes on this phone. Select a sensor for its ID, units, hardware and reporting mode. When sharing is on, the detail view also previews live values. Use the ID from the inventory or `shellcase-sensors list` in Ubuntu.
+Open **Access → Sensors → Sensor inventory** to see what Android exposes on this phone. Select a sensor for its ID, units, hardware and reporting mode. When sharing is on, the detail view also previews live values. Use the ID from the inventory or `shellcase-sensors list` in Ubuntu.
 
 Sharing starts off. **While open** stops when you close Sensors or leave the app. **Background** asks for confirmation and keeps a separate foreground service with an ongoing notification. Tap **Stop sensors** in the notification or the app to close subscriptions without interrupting T3 or GPS. Shellcase only requests samples for an active command or expanded preview.
 
@@ -263,7 +274,7 @@ When the main Shellcase window has focus and the phone is unlocked, the result i
 
 ### Camera
 
-1. Open **Tools → Camera**, grant Android camera permission and select a lens. **Preview only** lets you check the framing without enabling Ubuntu capture.
+1. Open **Access → Camera**, grant Android camera permission and select a lens. **Preview only** lets you check the framing without enabling Ubuntu capture.
 2. Stop the preview and choose **While open** or **Background**. While open sharing ends when you leave this screen. Background sharing requires confirmation and an ongoing [camera service notification](https://developer.android.com/develop/background-work/services/fgs/service-types#camera). It allows photos even when the phone is locked. Stop it in the app or notification.
 3. Use a connected Ubuntu session for capture. **All guest processes and connected agents** can take repeated still photos with the selected camera until stopped. They can override the default format, resolution and capture settings. A logical rear camera may switch physical lenses as you zoom. Selecting another camera requires a new grant on the phone.
 
@@ -290,7 +301,7 @@ Capture writes binary data to a pipe or redirected file. Check the command's exi
 
 ### Microphone
 
-1. Open **Tools → Microphone** or request it with `shellcase-open microphone`. Grant Android microphone access. Choose the input, profile, sample rate and channels. **Preview only** shows a local waveform and meters without sharing audio or levels. Stop the preview to change settings.
+1. Open **Access → Microphone** or request it with `shellcase-open microphone`. Grant Android microphone access. Choose the input, profile, sample rate and channels. **Preview only** shows a local waveform and meters without sharing audio or levels. Stop the preview to change settings.
 2. Leave **Agent access** on **Levels only** for aggregate peak and RMS readings. Select **Audio and levels** to allow **all Ubuntu processes and connected agents** to record, stream, save or transmit sound. Shellcase itself keeps no recording history.
 3. Choose **While open** to stop when leaving the screen. **Background** requires confirmation and an ongoing [microphone notification](https://developer.android.com/develop/background-work/services/fgs/service-types#microphone). It continues while the phone is locked. Stop from the screen or notification. The timer starts when the microphone opens, defaults to 15 minutes and can be set to **Until stopped**. Agents cannot extend it.
 
@@ -344,8 +355,9 @@ The [Android host](../android/src/main/kotlin/com/vordhosbn/shellcase) is one Gr
 | [sensors](../android/src/main/kotlin/com/vordhosbn/shellcase/sensors) | Discover Android sensors and stream timestamped readings to [shellcase-sensors](../android/src/main/c/shellcase-sensors.c). |
 | [camera](../android/src/main/kotlin/com/vordhosbn/shellcase/camera) | Manage lens selection, Camera2 preview, sharing and still capture for [shellcase-camera](../android/src/main/c/shellcase-camera.c). |
 | [microphone](../android/src/main/kotlin/com/vordhosbn/shellcase/microphone) | Run AudioRecord, enforce the phone's sharing and timeout settings and deliver levels or audio to [shellcase-mic](../android/src/main/c/shellcase-mic.c). |
+| [access](../android/src/main/kotlin/com/vordhosbn/shellcase/access) | Collect grant state for the Access tab and [shellcase-access status](../android/src/main/c/shellcase-access.c). Only the phone UI can use the registry's stop actions. |
 | [navigation](../android/src/main/kotlin/com/vordhosbn/shellcase/navigation) | Route [shellcase-open](../android/src/main/c/shellcase-open.c) requests to the foreground UI or a single-use notification. |
-| [ui](../android/src/main/kotlin/com/vordhosbn/shellcase/ui) | Render the Host, Connect and Tools tabs, Ubuntu status and the task console. |
+| [ui](../android/src/main/kotlin/com/vordhosbn/shellcase/ui) | Render the Host, Connect, Access and Tools tabs, Ubuntu status and the task console. |
 
 When you tap the play icon on **Host**, [MainActivity](../android/src/main/kotlin/com/vordhosbn/shellcase/MainActivity.kt) sends a job to [HostService](../android/src/main/kotlin/com/vordhosbn/shellcase/HostService.kt). The service starts a [foreground notification](https://developer.android.com/develop/background-work/services/fgs/launch) and runs [HostRunner](../android/src/main/kotlin/com/vordhosbn/shellcase/HostRunner.kt) on a worker thread. The runner prepares Ubuntu and opens a terminal with the command defined by the T3 integration. The [launcher](../android/src/main/assets/shellcase) sets the physical home and working directory. [host.sh](../android/src/main/assets/host.sh) starts T3 directly or through the [Codex compatibility helper](../scripts/cortex-runtime.py) when Codex is installed. The host manages `~/provider.mjs`, `~/shellcase`, `~/host.sh`, `~/cortex-login.py` and `~/cortex-runtime.py`. Put personal scripts elsewhere.
 
@@ -367,6 +379,12 @@ An isolated Linux network test ran T3 behind Shellcase's Kotlin forwarder with s
 ./gradlew :android:assembleDebug :android:testDebugUnitTest :android:lintDebug
 SHELLCASE_TEST_T3="$(command -v t3)" SHELLCASE_TEST_CODEX="$(command -v codex)" python3 -m unittest discover -s tests
 ```
+
+### Access on Android 16 · 22 December 2026
+
+On the S22 Ultra, `shellcase-open access` opened the dashboard with no active temporary grants. `shellcase-access status` reported all ten features. The badge appeared on Host, Connect and Tools while sharing. Stopping basic Wi-Fi access left cellular sharing active. After enabling Wi-Fi access again, **Stop all sharing** cleared both grants and the badge. The CLI tracked each transition and the persistent file permission remained unchanged. T3 Connect was reachable after the signed update.
+
+The Sensors sheet opened from Access with sharing off. **Tools → Run diagnostics** passed the Bash, package manager, workspace and DNS checks.
 
 ### Microphone on Android 16 · 22 December 2026
 

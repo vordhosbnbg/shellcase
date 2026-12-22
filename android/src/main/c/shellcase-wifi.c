@@ -7,7 +7,7 @@ static void usage(FILE *out) {
                  "       shellcase-wifi monitor [--interval SECONDS] [--count SAMPLES]\n"
                  "       shellcase-wifi scan [--cached] | channels\n"
                  "       shellcase-wifi connect | hotspot [start|status|stop]\n"
-                 "Enable access in Tools > Wi-Fi. JSON output, one sample per line.\n"
+                 "Enable access in Access > Wi-Fi. JSON output, one sample per line.\n"
                  "Monitor samples the link every 2 seconds (1-60), until interrupted or count (1-3600).\n"
                  "Network names and scans require sharing network details. Channels uses cached scans.\n"
                  "Confirm changes on the phone. Connect opens Android's network picker.\n"
