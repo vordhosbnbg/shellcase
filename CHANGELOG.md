@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Added **Tools → Sensors** and `shellcase-sensors` for live previews and multi-sensor recording in JSON, NDJSON or CSV. Choose foreground or background sharing, with separate opt-ins for steps and experimental vendor sensors.
 - Added **Tools → GPS** and `shellcase-gps` for fresh fixes, satellite status, NMEA and supported GNSS streams. Share while the GPS screen is open or start background sharing with a separate stop notification. Sharing starts off.
 - Added **Tools → NFC** and `shellcase-nfc` to identify tags, read NDEF records and monitor taps. Writing a text or URL record and sending protocol commands require confirmation for the specific tap. Closing the screen stops the reader.
 - Added **Tools → Cellular** and `shellcase-cell` for carrier, signal and cell monitoring. Share nearby cell and SIM details separately. Confirm DNS and HTTPS tests on the phone to compare Wi-Fi and mobile data.

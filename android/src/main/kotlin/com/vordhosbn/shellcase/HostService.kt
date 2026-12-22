@@ -73,6 +73,7 @@ class HostService : Service() {
             if (action == "STOP_SHARING") sessions.sharing?.stop()
             else if (sessions.canStopAll) {
                 gpsHost.stop()
+                sensorHost.stop()
                 sessions.stopAll()
             }
             settle()

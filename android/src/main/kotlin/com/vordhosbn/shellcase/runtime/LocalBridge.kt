@@ -34,12 +34,12 @@ internal fun listenLocal(service: String, serve: (LocalSocket) -> Unit): String 
 }
 
 
-internal fun InputStream.bridgeRequest(): List<String> {
+internal fun InputStream.bridgeRequest(limit: Int = 128): List<String> {
     val request = StringBuilder()
     while (true) {
         val byte = read()
         if (byte == 10) return request.split(' ')
-        require(byte in 32..126 && request.length < 128) { "Invalid request." }
+        require(byte in 32..126 && request.length < limit) { "Invalid request." }
         request.append(byte.toChar())
     }
 }

@@ -225,6 +225,36 @@ Output is one JSON object per line except for NMEA. Data commands wait up to 60 
 
 The bridge uses Android's [LocationManager](https://developer.android.com/reference/android/location/LocationManager). It provides no RF samples or direct receiver control. Shellcase does not start a network listener. A desktop [gpsd](https://gpsd.gitlab.io/gpsd/gpsd.html) test accepted synthetic NMEA from the client through a raw pseudo-terminal. Running gpsd inside the phone's Ubuntu environment remains unverified.
 
+### Sensors
+
+Open **Tools → Sensors → Sensor inventory** to see what Android exposes on this phone. Select a sensor for its ID, units, hardware and reporting mode. When sharing is on, the detail view also previews live values. Use the ID from the inventory or `shellcase-sensors list` in Ubuntu.
+
+Sharing starts off. **While open** stops when you close Sensors or leave the app. **Background** asks for confirmation and keeps a separate foreground service with an ongoing notification. Tap **Stop sensors** in the notification or the app to close subscriptions without interrupting T3 or GPS. Shellcase only requests samples for an active command or expanded preview.
+
+Every Ubuntu process and connected agent can read shared sensors. **Steps** requires Android's physical activity permission and exposes step counts and events for this session. **Vendor sensors** enables experimental access to manufacturer-specific readings. Their meaning can be undocumented and Android may block individual sensors. Both choices reset after use. Framework heart rate, heartbeat and off-body sensors are excluded.
+
+| Ubuntu command | Result |
+| --- | --- |
+| `shellcase-sensors status` | Sharing mode, optional groups, sensor count and active subscriptions. |
+| `shellcase-sensors list` | JSON array of sensors including IDs, groups, units, hardware limits and reporting modes. |
+| `shellcase-sensors info pressure` | Metadata for one sensor. All three discovery commands work with sharing off. |
+| `shellcase-sensors read pressure` | Wait for one event and return a JSON object. Add `--format csv` for one row with a header. |
+| `shellcase-sensors monitor gyroscope --hz 500 --count 5000` | Stream one JSON object per line. Use `--format json` for a single array, closed on normal completion. |
+| `shellcase-sensors monitor accelerometer-uncalibrated --duration 10` | Request motion data with bias estimates where available. |
+
+Record several sensors together from a connected terminal or agent session with sharing enabled.
+
+```sh
+shellcase-sensors monitor accelerometer gyroscope magnetic-field \
+    --hz 100 --duration 30 --format csv > experiment.csv
+```
+
+Each row represents one event. Group by `sensor` and align on [Android event timestamps](https://developer.android.com/reference/android/hardware/SensorEvent#timestamp) in nanoseconds since boot. Sensors need not report at the same instant. `values` in JSON and `v0` through `v15` in CSV follow Android's sensor-specific component order. For example, the first three accelerometer values are X, Y and Z in m/s². Unavailable values are null or blank. Accuracy is Android's numeric status when reported.
+
+- Monitor up to eight IDs. `--count` counts all events combined. `--duration` limits elapsed seconds. The first limit reached ends the stream. Omit both to run until interrupted or sharing stops. `--timeout` controls the wait for the first event across the entire request, 1–300 seconds, default 30.
+- `--hz` requests 1–1,000 Hz for continuous sensors, default 50. Hardware limits, [Android rate limits](https://developer.android.com/develop/sensors-and-location/sensors/sensors_overview#sensors-rate-limiting) and other listeners affect delivery. On-change and trigger sensors report on events. Screen-off collection can pause if the phone sleeps.
+- `actual_hz` is the average callback rate for that sensor using event timestamps. `dropped` counts events that could not enter that subscriber's bounded queue. It cannot detect losses before Android delivers an event. Shellcase keeps no recording unless a command saves its output.
+
 ## Integration boundary
 
 - [Gradle](../android/build.gradle) compiles the runtime, PTY, document path helper and native libraries from the [upstream Cortex 1.30.11 submodule](https://github.com/ssfuisu/cortex/tree/v1.30.11). Keeping the original Java packages preserves JNI lookup. Upstream's terminal activity, updater and tab lifecycle stay outside the APK.
@@ -256,6 +286,7 @@ The [Android host](../android/src/main/kotlin/com/vordhosbn/shellcase) is one Gr
 | [cellular](../android/src/main/kotlin/com/vordhosbn/shellcase/cellular) | Report Android telephony measurements to [shellcase-cell](../android/src/main/c/shellcase-cell.c) and run phone-approved connectivity tests on individual networks. |
 | [nfc](../android/src/main/kotlin/com/vordhosbn/shellcase/nfc) | Manage foreground tag discovery, NDEF records and per-tap approvals for [shellcase-nfc](../android/src/main/c/shellcase-nfc.c). |
 | [gps](../android/src/main/kotlin/com/vordhosbn/shellcase/gps) | Manage GPS sharing, the location service and GNSS subscriptions for [shellcase-gps](../android/src/main/c/shellcase-gps.c). |
+| [sensors](../android/src/main/kotlin/com/vordhosbn/shellcase/sensors) | Discover Android sensors and stream timestamped readings to [shellcase-sensors](../android/src/main/c/shellcase-sensors.c). |
 | [ui](../android/src/main/kotlin/com/vordhosbn/shellcase/ui) | Render the Host, Connect and Tools tabs, Ubuntu status and the task console. |
 
 When you tap the play icon on **Host**, [MainActivity](../android/src/main/kotlin/com/vordhosbn/shellcase/MainActivity.kt) sends a job to [HostService](../android/src/main/kotlin/com/vordhosbn/shellcase/HostService.kt). The service starts a [foreground notification](https://developer.android.com/develop/background-work/services/fgs/launch) and runs [HostRunner](../android/src/main/kotlin/com/vordhosbn/shellcase/HostRunner.kt) on a worker thread. The runner prepares Ubuntu and opens a terminal with the command defined by the T3 integration. The [launcher](../android/src/main/assets/shellcase) sets the physical home and working directory. [host.sh](../android/src/main/assets/host.sh) starts T3 directly or through the [Codex compatibility helper](../scripts/cortex-runtime.py) when Codex is installed. The host manages `~/provider.mjs`, `~/shellcase`, `~/host.sh`, `~/cortex-login.py` and `~/cortex-runtime.py`. Put personal scripts elsewhere.
@@ -278,6 +309,14 @@ An isolated Linux network test ran T3 behind Shellcase's Kotlin forwarder with s
 ./gradlew :android:assembleDebug :android:testDebugUnitTest :android:lintDebug
 SHELLCASE_TEST_T3="$(command -v t3)" SHELLCASE_TEST_CODEX="$(command -v codex)" python3 -m unittest discover -s tests
 ```
+
+### Sensors on Android 16 · 22 December 2026
+
+The S22 Ultra exposed 45 sensor entries, including 25 device-private types. The signed update preserved T3 Connect. The inventory showed accelerometer details with sharing off and a live preview with a measured rate while sharing. With step sharing and experimental vendor access off, the Ubuntu command lab read pressure and collected ten uncalibrated accelerometer events as a JSON array in both sharing modes.
+
+Each three-second CSV run requested 100 Hz from the accelerometer, gyroscope and magnetometer. Each sensor averaged 99.8 Hz between its first and last events. A separate 500 Hz gyroscope request averaged 491.5 Hz while open and 490.9 Hz with Shellcase off screen. No bridge queue drops were reported. These short tests discarded the readings on the phone.
+
+Closing the sensor screen in **While open** mode and tapping **Stop sensors** after a **Background** run each terminated a live stream and blocked subsequent reads. T3 stayed online. Step and vendor readings, extended screen-off recording and delivery during deep sleep remain untested.
 
 ### GPS on Android 16 · 22 December 2026
 
