@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.5.1 - 2026-12-26
+
 - Updated Cortex to 1.40.1 for better hard link handling, package installation and headless browser support. A local compatibility fix keeps Bash working in Antigravity 1.6.0.
 
 ## 0.5.0 - 2026-12-22
