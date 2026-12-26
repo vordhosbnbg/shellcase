@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Updated Cortex to 1.40.1 for better hard link handling, package installation and headless browser support. A local compatibility fix keeps Bash working in Antigravity 1.6.0.
+
 ## 0.5.0 - 2026-12-22
 
 - Shellcase checks a healthy T3 server every 30 seconds in the background to reduce CPU use. Opening Shellcase or detecting a connection failure prompts an immediate check. Startup and recovery still use fast checks.

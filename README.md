@@ -49,7 +49,7 @@ Choose **On demand** to let agents start a microphone, GPS, sensor or camera req
 
 ## Build from source
 
-Use Linux with Bash, GNU coreutils, GNU tar and `zstd`, plus JDK 17, Android SDK 35, CMake 3.22.1 and NDK 30.0.16248370. Set `ANDROID_HOME` to your SDK directory. Gradle builds the Ubuntu hook from the [pinned upstream Cortex source](docs/android-host.md#integration-boundary) using the NDK's LLVM tools.
+Use Linux with Git, Bash, GNU coreutils, GNU tar and `zstd`, plus JDK 17, Android SDK 35, CMake 3.22.1 and NDK 30.0.16248370. Set `ANDROID_HOME` to your SDK directory. Gradle builds the Ubuntu hook from the [pinned Cortex source and local Go compatibility patch](docs/android-host.md#integration-boundary) using the NDK's LLVM tools.
 
 ```sh
 git clone --recurse-submodules https://github.com/vordhosbnbg/shellcase.git

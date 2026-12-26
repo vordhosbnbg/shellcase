@@ -1,0 +1,136 @@
+--- a/app/src/main/cpp/hook/go_programs.c
++++ b/app/src/main/cpp/hook/go_programs.c
+@@ -363,8 +363,8 @@
+
+ // Writes the program header of a segment of its own for the code (make), or the empty PT_GNU_STACK that
+ // was there before, with the flags and the alignment it had
+-static int go_write_own_header(int wfd, const struct go_ph *entry, int make, uint32_t old_flags, uint64_t old_align,
+-                               uint64_t off, uint64_t vaddr) {
++static int go_write_own_header(int fd, int wfd, const struct go_ph *ph, int stack, int slot, int make,
++                               uint32_t old_flags, uint64_t old_align, uint64_t off, uint64_t vaddr) {
+     unsigned char e[56];
+     memset(e, 0, sizeof(e));
+     wr32(e, make ? 1u /* PT_LOAD */ : GO_PT_GNU_STACK);
+@@ -377,20 +377,31 @@
+         go_wr64(e + 40, GOSYS_BLOB_SIZE);
+     }
+     go_wr64(e + 48, make ? 0x10000u : old_align);
+-    return go_pwrite_all(wfd, e, sizeof(e), entry->pos);
++    if (stack == slot) return go_pwrite_all(wfd, e, sizeof(e), ph[stack].pos);
++
++    // Keep PT_LOAD entries in address order. Move an early GNU_STACK past the last load,
++    // preserving every intervening header byte for byte. Undo rotates the range back.
++    unsigned char table[GO_MAX_PH * sizeof(e)];
++    size_t bytes = (size_t)(slot - stack) * sizeof(e);
++    uint64_t pos = ph[stack].pos;
++    if (pread(fd, table + (make ? 0 : sizeof(e)), bytes, pos + (make ? sizeof(e) : 0)) != (ssize_t)bytes)
++        return -1;
++    memcpy(table + (make ? bytes : 0), e, sizeof(e));
++    return go_pwrite_all(wfd, table, bytes + sizeof(e), pos);
+ }
+
+ // For a program with no padding that holds the code: the place of the code after the end of the file, and
+ // the entry of the program header table that can describe it. That is PT_GNU_STACK's, the only one that a
+ // program can do without: it says that the stack is not executable, which is what AArch64 has without it
+-// as well (the kernel, and glibc's ld.so). Segments have to be in the order of their addresses, so it
+-// has to come after all of them in the table, as linkers write it. The index of the entry, or -1.
++// as well (the kernel, and glibc's ld.so). Return its original index, or -1.
+ static int go_own_segment(int fd, const struct go_ph *ph, int n, const struct stat *st, uint64_t mem_end,
+                           uint64_t *cave_v, uint64_t *cave_off, uint64_t *align) {
+     int own = -1;
+     for (int i = 0; i < n; i++) {
+-        if (ph[i].type == GO_PT_GNU_STACK) own = i;
+-        else if (ph[i].type == 1 /* PT_LOAD */) own = -1;
++        if (ph[i].type == GO_PT_GNU_STACK) {
++            if (own >= 0 || (ph[i].flags & GO_PF_X)) return -1;
++            own = i;
++        }
+     }
+     if (own < 0) return -1;
+     // Only an empty one, which can be put back from its flags and its alignment
+@@ -407,7 +418,7 @@
+
+ // Gives the program its old segments and call back: the added code is zeroed (or cut off the end of the
+ // file), the data segment is shortened, the instruction is a "svc #0" again.
+-static int go_undo(int wfd, struct go_ph *ph, int cave_seg, const struct gosys_trailer *tr, int64_t site_off,
++static int go_undo(int fd, int wfd, struct go_ph *ph, int cave_seg, const struct gosys_trailer *tr, int64_t site_off,
+                    const struct go_noerrs *noerrs) {
+     uint64_t cave_off = ph[cave_seg].offset + ph[cave_seg].filesz - tr->total_size;
+     unsigned char word[4];
+@@ -429,8 +440,14 @@
+         wr32(word, GO_SVC);
+         if (go_pwrite_all(wfd, word, 4, (uint64_t)site_off) != 0) return -1;
+     }
++    // Restore the data segment before moving it back to its original position.
++    if (tr->rw_index < GO_MAX_PH) {
++        unsigned char mem[8];
++        go_wr64(mem, tr->rw_orig_memsz);
++        if (go_pwrite_all(wfd, mem, 8, ph[tr->rw_index].pos + 40) != 0) return -1;
++    }
+     if (tr->reserved & GO_OWN_SEGMENT) {
+-        if (go_write_own_header(wfd, &ph[cave_seg], 0, tr->text_orig_flags, tr->reserved2, 0, 0) != 0) return -1;
++        if (go_write_own_header(fd, wfd, ph, tr->text_index, cave_seg, 0, tr->text_orig_flags, tr->reserved2, 0, 0) != 0) return -1;
+     } else {
+         unsigned char sz[16];
+         go_wr64(sz, tr->text_orig_filesz);
+@@ -438,11 +455,6 @@
+         if (go_pwrite_all(wfd, sz, 16, ph[cave_seg].pos + 32) != 0) return -1;
+         wr32(word, tr->text_orig_flags);
+         if (go_pwrite_all(wfd, word, 4, ph[cave_seg].pos + 4) != 0) return -1;
+-    }
+-    if (tr->rw_index < GO_MAX_PH) {
+-        unsigned char mem[8];
+-        go_wr64(mem, tr->rw_orig_memsz);
+-        if (go_pwrite_all(wfd, mem, 8, ph[tr->rw_index].pos + 40) != 0) return -1;
+     }
+     struct stat now;
+     if ((tr->reserved & GO_OWN_SEGMENT) && fstat(wfd, &now) == 0 && (uint64_t)now.st_size == cave_off + tr->total_size &&
+@@ -582,6 +594,9 @@
+         struct gosys_trailer t;
+         if (pread(fd, &t, sizeof(t), (off_t)(s->offset + s->filesz - sizeof(t))) != (ssize_t)sizeof(t)) continue;
+         if (memcmp(t.magic, "CXGOEND1", 8) != 0 || t.total_size > s->filesz || t.total_size < sizeof(t) + sizeof(struct gosys_hdr)) continue;
++        if (t.rw_index >= (uint32_t)n || ph[t.rw_index].type != 1) goto done;
++        if ((t.reserved & GO_OWN_SEGMENT) && t.text_index != (uint32_t)order[i] &&
++            (t.text_index >= (uint32_t)order[i] || t.rw_index + 1 != (uint32_t)order[i])) goto done;
+         tr = t;
+         cave_seg = order[i];
+     }
+@@ -592,7 +607,7 @@
+             if (wfd < 0) {
+                 rc = -1;
+             } else {
+-                rc = go_undo(wfd, ph, cave_seg, &tr, site_off, &noerrs);
++                rc = go_undo(fd, wfd, ph, cave_seg, &tr, site_off, &noerrs);
+                 changed = rc == 0;
+             }
+         }
+@@ -636,7 +651,7 @@
+             goto done;
+         }
+         // An older code, or other strings: back to the plain program, then patch again
+-        if (go_undo(wfd, ph, cave_seg, &tr, site_off, &noerrs) != 0) {
++        if (go_undo(fd, wfd, ph, cave_seg, &tr, site_off, &noerrs) != 0) {
+             rc = -1;
+             goto done;
+         }
+@@ -722,8 +737,10 @@
+     info.text_orig_filesz = own ? (uint64_t)st->st_size : ph[text].filesz;
+     info.text_orig_flags = ph[text].flags;
+     info.rw_orig_memsz = ph[rw].memsz;
++    // Keep the original stack index for undo, and the actual data index for subsequent starts.
++    int move_stack = own && text < rw;
+     info.text_index = (uint32_t)text;
+-    info.rw_index = (uint32_t)rw;
++    info.rw_index = (uint32_t)(move_stack ? rw - 1 : rw);
+     info.site_file_off = (uint64_t)site_off;
+     info.reserved = (cn.far ? GO_FAR : 0u) | (own ? GO_OWN_SEGMENT : 0u);
+     info.reserved2 = own_align;
+@@ -743,7 +760,7 @@
+     rc = go_pwrite_all(wfd, img, GOSYS_BLOB_SIZE, cave_off);
+     if (rc != 0 && own && ftruncate(wfd, st->st_size) != 0) goto done; // a full disk: nothing of it stays
+     if (rc == 0) rc = go_pwrite_all(wfd, mem, 8, ph[rw].pos + 40);
+-    if (rc == 0 && own) rc = go_write_own_header(wfd, &ph[text], 1, 0, 0, cave_off, cave_v);
++    if (rc == 0 && own) rc = go_write_own_header(fd, wfd, ph, text, move_stack ? rw : text, 1, 0, 0, cave_off, cave_v);
+     if (rc == 0 && !own) rc = go_pwrite_all(wfd, sz, 16, ph[text].pos + 32);
+     if (rc == 0 && !own && !(ph[text].flags & GO_PF_X)) {
+         wr32(word, ph[text].flags | GO_PF_X);

@@ -7,7 +7,8 @@ ndk=$1
 assets=$2
 output=$3
 clients=$4
-cortex=$(cd "$(dirname "$0")/../vendor/cortex" && pwd)
+scripts=$(cd "$(dirname "$0")" && pwd)
+cortex=$scripts/../vendor/cortex
 cpp=$cortex/app/src/main/cpp
 tools=("$ndk"/toolchains/llvm/prebuilt/*/bin)
 llvm=${tools[0]}
@@ -26,8 +27,11 @@ for tool in bash dirname mktemp rm grep awk head tail stat od sed mv tr; do
 done
 PATH="$llvm:$work/bin" bash "$cortex/scripts/build-gosys.sh" "$work/gosys/gosys_blob.h"
 
-# Compile a copy so a stale generated header in the submodule cannot shadow ours.
-cp "$cpp/cortex-hook.c" "$work/"
+# Patch only the temporary source tree. Cortex 1.40.1's larger Go handler
+# needs the appended-segment fallback even when GNU_STACK precedes a LOAD.
+cp "$cpp/cortex-hook.c" "$cpp"/*.h "$work/"
+cp -R "$cpp/hook" "$work/"
+git -C "$work" apply -p5 "$scripts/patches/cortex-go-stack.patch"
 builtins=$("$llvm/clang" --target=aarch64-linux-android29 --print-libgcc-file-name)
 "$llvm/clang" --target=aarch64-linux-gnu --sysroot="$work" -fuse-ld=lld \
     -std=gnu11 -shared -fPIC -O3 -fno-delete-null-pointer-checks -mno-outline-atomics \

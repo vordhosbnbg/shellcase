@@ -1,6 +1,6 @@
 # T3 idle CPU on Android
 
-Shellcase downloads the verified [T3 v0.1.16 ARM64 binary](../android/src/main/kotlin/com/vordhosbn/shellcase/server/T3Server.kt). The checkout includes Cortex v1.30.11 as a submodule. T3 itself is built upstream. The upstream references below use [the source tag for that binary](https://github.com/pingdotgg/t3code/tree/v0.1.16).
+Shellcase downloads the verified [T3 v0.1.16 ARM64 binary](../android/src/main/kotlin/com/vordhosbn/shellcase/server/T3Server.kt). The checkout includes Cortex v1.40.1 as a submodule. T3 itself is built upstream. The upstream references below use [the source tag for that binary](https://github.com/pingdotgg/t3code/tree/v0.1.16).
 
 ## What changed
 

@@ -42,7 +42,7 @@ Claude Code and Antigravity share one 57 MB Node.js download for the provider cl
 - The [Shellcase provider client](../android/src/main/assets/provider.mjs) uses a short-lived session on loopback. Account checks request read access. Sign-in and sign-out also request permission to manage providers. The app forwards the code to T3's provider flow with terminal echo off. It keeps passwords and authentication tokens out of command arguments. No T3 Connect account is required for local sign-in.
 - The [launcher](../android/src/main/assets/shellcase) puts `codex`, `claude`, `agy` and `node` on the same PATH as T3. The Claude configuration directory is `~/.shellcase/claude-home`. T3 manages the Antigravity ACP profile. Shellcase leaves other T3 instances and provider settings alone.
 
-**Antigravity** · [Cortex 1.30.11](https://github.com/ssfuisu/cortex/issues/118) supports Bash launches in Antigravity 1.6.0. The CLI's Linux terminal sandbox remains unavailable. Review commands before approving them.
+**Antigravity** · Shellcase includes a [compatibility fix](#integration-boundary) for Bash launches in Antigravity 1.6.0 on Cortex 1.40.1. The CLI's Linux terminal sandbox remains unavailable. Review commands before approving them.
 
 #### Sign out or uninstall
 
@@ -118,7 +118,7 @@ Quick approval uses the built-in mic with levels only unless you explicitly add 
 
 **Access → Shared files → Manage Android access** opens the system's [All files access](https://developer.android.com/training/data-storage/manage-all-files) settings for Shellcase on Android 11+. This grant covers shared storage. Other apps' private directories remain protected. It is independent of T3's per-thread approvals. Keep the grant off for private projects. Review the store restrictions before considering Play distribution.
 
-All guest programs run under the [same Android app identity](https://github.com/ssfuisu/cortex/blob/v1.30.11/SECURITY.md). Commands can read account state in the app's home. A workspace directory is no sandbox. Ubuntu sudo does not grant Android root. The prototype omits the Cortex Android API server. Add any future capabilities, such as clipboard access, individually with an Android-side permission check and a revocation path.
+All guest programs run under the [same Android app identity](https://github.com/ssfuisu/cortex/blob/v1.40.1/SECURITY.md). Commands can read account state in the app's home. A workspace directory is no sandbox. Ubuntu sudo does not grant Android root. The prototype omits the Cortex Android API server. Add any future capabilities, such as clipboard access, individually with an Android-side permission check and a revocation path.
 
 **Tools → Agent notes** previews the bundled [section](agent-notes.md). Adding it affects only `$CODEX_HOME/AGENTS.md` in this installation. The app preserves existing instructions and offers to remove an unchanged section. It refuses to modify a changed block, a symlink or a home with a nonempty [higher-priority override](https://learn.chatgpt.com/docs/agent-configuration/agents-md). Start a new Codex session after changing the file.
 
@@ -344,9 +344,10 @@ Android decides the [actual recording route](https://developer.android.com/refer
 
 ## Integration boundary
 
-- [Gradle](../android/build.gradle) compiles the runtime, PTY, document path helper and native libraries from the [upstream Cortex 1.30.11 submodule](https://github.com/ssfuisu/cortex/tree/v1.30.11). Keeping the original Java packages preserves JNI lookup. Upstream's terminal activity, updater and tab lifecycle stay outside the APK.
-- The [matching Cortex release](https://github.com/ssfuisu/cortex/releases/tag/v1.30.11) supplies the Ubuntu bootstrap and package archives. Gradle checks the APK's pinned SHA-256 before extraction and includes Cortex's license. To build offline after Gradle dependencies are cached, retain `build/downloads/cortex-1.30.11.apk`. Update the gitlink, Cortex version, digest and regression tests together.
-- The [hook build](../scripts/build-cortex-hook.sh) uses the NDK's LLVM tools with Ubuntu's headers and glibc from those archives. [Cortex's Go support](https://github.com/ssfuisu/cortex/blob/v1.30.11/app/src/main/cpp/hook/go_programs.c) places the syscall handler in unused space after Antigravity's ELF metadata. This modifies the installed executable on disk. Cortex can undo its patch. No Shellcase-specific Bash launcher is needed.
+- [Gradle](../android/build.gradle) compiles the runtime, PTY, document path helper and native libraries from the [upstream Cortex 1.40.1 submodule](https://github.com/ssfuisu/cortex/tree/v1.40.1). Keeping the original Java packages preserves JNI lookup. Upstream's terminal activity, updater and tab lifecycle stay outside the APK.
+- The [matching Cortex release](https://github.com/ssfuisu/cortex/releases/tag/v1.40.1) supplies the Ubuntu bootstrap and package archives. Gradle checks the APK's pinned SHA-256 before extraction and includes Cortex's license. To build offline after Gradle dependencies are cached, retain `build/downloads/cortex-1.40.1.apk`. Update the gitlink, Cortex version, digest and regression tests together.
+- The [hook build](../scripts/build-cortex-hook.sh) uses the NDK's LLVM tools with Ubuntu's headers and glibc from those archives. [Cortex's Go support](https://github.com/ssfuisu/cortex/blob/v1.40.1/app/src/main/cpp/hook/go_programs.c) places a syscall handler in unused space in the executable or appends a segment when there is too little space. This modifies the installed executable on disk. Cortex can undo its patch. No Shellcase-specific Bash launcher is needed.
+- The build applies a [local patch](../scripts/patches/cortex-go-stack.patch) to a temporary copy of the hook source. Cortex 1.40.1 can append a segment only if the empty `PT_GNU_STACK` header comes after the last `PT_LOAD`. For an earlier stack header, Shellcase moves the intervening headers together, preserving load order, and records the original position for undo. Retest [the ELF layout cases](../tests/test_cortex_go.py) and a real Antigravity Bash command before dropping the patch on a future upgrade.
 - Shellcase refreshes the Cortex hook before launching tools in an existing Ubuntu installation. Cortex can update the hook without changing its bootstrap version. The installer compares the contents and replaces a changed library atomically.
 
 To move an existing checkout from the fork to upstream, run `git submodule sync --recursive` followed by `git submodule update --init --recursive`.
@@ -402,6 +403,18 @@ An isolated Linux network test ran T3 behind Shellcase's Kotlin forwarder with s
 ./gradlew :android:assembleDebug :android:testDebugUnitTest :android:lintDebug
 SHELLCASE_TEST_T3="$(command -v t3)" SHELLCASE_TEST_CODEX="$(command -v codex)" python3 -m unittest discover -s tests
 ```
+
+### Cortex 1.40.1 on Android 16 · 26 December 2026
+
+The S22 Ultra retained the T3 environment ID after an in-place update from Shellcase 0.5.0. Ubuntu 26.04.1 passed the Bash, package tools, workspace and DNS diagnostics. A test package built with `dpkg-deb` installed into a temporary dpkg root. Hard links shared writes across processes, Python restarted through `/proc/self/exe`, and a static ARM64 Go program saw the Ubuntu user ID 1000 and ID 0 under guest sudo. All three of those checks failed on Cortex 1.30.11.
+
+Playwright 1.66.1 launched headless Firefox 162.0.1, clicked a button on an in-memory page and verified the result. The browser and its Ubuntu dependencies were unpacked into a temporary directory and removed afterward. Shellcase does not bundle them.
+
+The [earlier Antigravity fix](https://github.com/ssfuisu/cortex/issues/118) used padding in the executable. The ARM64 handler grew from 11,200 to 19,456 bytes in Shellcase's builds, exceeding the available 14,208 bytes. With unmodified 1.40.1, Antigravity reported a completed tool call despite a Bash permission error and a missing output file. On the desktop, the patched hook's file editor upgraded an executable prepared by 1.30.11, handled a changed runner path and restored the exact original SHA-256 on undo.
+
+With the local patch, T3 Connect established four QUIC connections and the linked desktop read the phone's settings. Codex 0.178.0 retained its login, listed nine models and ran a Bash copy through its app-server. Antigravity 1.6.0 ran a copy through an authenticated ACP session with one approval. Both output files matched their inputs byte for byte. On a temporary copy of Antigravity, undo restored the pinned executable's SHA-256 and reapplying reproduced the installed binary exactly.
+
+The short CPU samples included different foreground activity. They do not establish an idle CPU improvement.
 
 ### On-demand access on Android 16 · 22 December 2026
 
